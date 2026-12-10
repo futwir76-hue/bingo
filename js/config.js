@@ -1,9 +1,18 @@
 // Все настройки игры в одном месте.
 export const CONFIG = {
   // Шары
-  ballIntervalMs: 3500,      // пауза между шарами
+  ballIntervalMs: 3500,      // пауза между шарами (берётся из выбранной скорости)
   firstBallDelayMs: 1200,    // пауза перед первым шаром
-  lastBallsShown: 5,         // сколько последних шаров показывать
+  speeds: [
+    { id: 'slow', name: 'Медленно', ballIntervalMs: 5000 },
+    { id: 'normal', name: 'Обычно', ballIntervalMs: 3500 },
+    { id: 'fast', name: 'Быстро', ballIntervalMs: 2000 },
+  ],
+  defaultSpeed: 'normal',
+
+  // Проспал число: замазать можно, пока после него вышло меньше N шаров.
+  markWindowBalls: 5,
+  lastBallsShown: 4,         // в ленте текущий + 4 предыдущих = те, что ещё можно замазать
   drumEmptyGraceMs: 20000,   // после последнего шара — время домазать и заявить
 
   // Карточки

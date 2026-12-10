@@ -63,11 +63,12 @@ export function createCardsView({ container, player, onTap }) {
     if (!cell.querySelector('.blob')) cell.append(makeBlob());
   }
 
-  function rejected(cardIndex, cellIndex) {
+  function rejected(cardIndex, cellIndex, reason) {
     const cell = views[cardIndex].cells[cellIndex];
-    cell.classList.remove('reject');
+    const cls = reason === 'expired' ? 'late' : 'reject';
+    cell.classList.remove('reject', 'late');
     void cell.offsetWidth;
-    cell.classList.add('reject');
+    cell.classList.add(cls);
   }
 
   function updateRemaining(stage, cardIndex) {

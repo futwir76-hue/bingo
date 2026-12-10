@@ -3,7 +3,23 @@ import { el } from './dom.js';
 
 const WORDS = ['', 'карточка', 'карточки', 'карточки', 'карточки'];
 
-export function createLobby({ pickerEl, ladderEl, config, initial, onChange }) {
+export function createLobby({ pickerEl, speedEl, ladderEl, config, initial, initialSpeed, onChange, onSpeed }) {
+  let speed = config.speeds.some((s) => s.id === initialSpeed) ? initialSpeed : config.defaultSpeed;
+  const speedButtons = config.speeds.map((s) => {
+    const b = el('button');
+    b.type = 'button';
+    b.setAttribute('role', 'radio');
+    b.textContent = s.name;
+    b.append(el('small', '', `каждые ${String(s.ballIntervalMs / 1000).replace('.', ',')} с`));
+    b.addEventListener('click', () => { speed = s.id; refreshSpeed(); onSpeed?.(s.id); });
+    return [s.id, b];
+  });
+  speedEl.replaceChildren(...speedButtons.map(([, b]) => b));
+  function refreshSpeed() {
+    speedButtons.forEach(([id, b]) => b.setAttribute('aria-checked', String(id === speed)));
+  }
+  refreshSpeed();
+
   let value = initial;
   const buttons = [];
   pickerEl.innerHTML = '';
@@ -24,5 +40,8 @@ export function createLobby({ pickerEl, ladderEl, config, initial, onChange }) {
     buttons.forEach(([n, b]) => b.setAttribute('aria-checked', String(n === value)));
   }
   refresh();
-  return { get value() { return value; } };
+  return {
+    get value() { return value; },
+    get speed() { return config.speeds.find((s) => s.id === speed); },
+  };
 }

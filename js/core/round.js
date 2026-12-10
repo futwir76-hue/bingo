@@ -4,7 +4,7 @@
 //   round-start   { players, stage, stageIndex }
 //   ball          { number, history }
 //   cell-marked   { playerId, cardIndex, cellIndex, number }
-//   mark-rejected { playerId, cardIndex, cellIndex, reason }
+//   mark-rejected { playerId, cardIndex, cellIndex, reason: 'not-drawn' | 'expired' }
 //   claim-false   { playerId, lockedUntil }
 //   stage-claimed { stage, stageIndex, playerId, cardIndex, first, windowEndsAt }
 //   stage-won     { stage, stageIndex, winners }
@@ -85,6 +85,10 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
     if (!number) return false; // FREE
     if (!drum.has(number)) {
       bus.emit('mark-rejected', { playerId, cardIndex, cellIndex, reason: 'not-drawn' });
+      return false;
+    }
+    if (config.markWindowBalls && drum.ballsSince(number) >= config.markWindowBalls) {
+      bus.emit('mark-rejected', { playerId, cardIndex, cellIndex, reason: 'expired' });
       return false;
     }
     if (!markCell(st, cellIndex)) return false;

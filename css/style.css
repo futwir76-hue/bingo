@@ -66,6 +66,15 @@ body {
 .count-picker button small { display: block; font-size: 11px; font-weight: 600; color: var(--ink-soft); margin-top: 3px; }
 .count-picker button[aria-checked="true"] { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(227,169,75,.45); background: #fff3d8; }
 
+.speed-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.speed-picker button {
+  min-height: 56px; border-radius: 12px; border: 2px solid var(--panel-edge);
+  background: var(--paper); color: var(--ink); cursor: pointer;
+  font: 800 16px/1.1 system-ui; padding: 6px 4px;
+}
+.speed-picker button small { display: block; white-space: nowrap; font-size: 11px; font-weight: 600; color: var(--ink-soft); margin-top: 4px; }
+.speed-picker button[aria-checked="true"] { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(227,169,75,.45); background: #fff3d8; }
+
 .ladder-info ol { margin: 0; padding-left: 22px; line-height: 1.7; }
 .ladder-info li:last-child { color: var(--gold); font-weight: 700; }
 
@@ -180,6 +189,8 @@ body {
 .cell.free .num::before { content: "★"; font-size: 2.2em; color: var(--gold-dark); }
 .cards.n1 .cell.free { font-size: 11px; }
 .cell.reject { animation: shake .3s; }
+.cell.late { animation: shake .3s, late .6s; }
+@keyframes late { 0%, 60% { background: #cbbfa8; color: #8a7a66; } }
 @keyframes shake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 
 /* Клякса маркера: полупрозрачная, неровная, число просвечивает */

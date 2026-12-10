@@ -12,10 +12,10 @@ import { showResults } from './ui/results.js';
 
 const ME = 'me';
 
-// Параметры для проверки: ?seed=123 — повторяемый раунд, ?speed=4 — шары быстрее.
+// Параметры для проверки: ?seed=123 — повторяемый раунд, ?speed=4 — шары ещё быстрее.
 const params = new URLSearchParams(location.search);
-const speed = Math.max(1, Number(params.get('speed')) || 1);
-const config = { ...CONFIG, ballIntervalMs: CONFIG.ballIntervalMs / speed };
+const speedUp = Math.max(1, Number(params.get('speed')) || 1);
+const config = CONFIG;
 
 // Сохранение настроек в браузере (может быть недоступно — тогда просто без него).
 const store = {
@@ -30,23 +30,28 @@ const banner = createBanner({ root: $('banner'), titleEl: $('bannerTitle'), text
 
 const lobby = createLobby({
   pickerEl: $('cardCount'),
+  speedEl: $('speedPick'),
   ladderEl: $('lobbyLadder'),
   config,
   initial: store.get('cards', config.defaultCards),
+  initialSpeed: store.get('speed', config.defaultSpeed),
   onChange: (n) => store.set('cards', n),
+  onSpeed: (id) => store.set('speed', id),
 });
 
 let round = null;
 let lockTimer = null;
 
-$('playBtn').addEventListener('click', () => startRound(lobby.value));
+$('playBtn').addEventListener('click', () => startRound(lobby.value, lobby.speed));
 $('againBtn').addEventListener('click', () => {
   $('results').classList.add('hidden');
   $('game').classList.add('hidden');
   $('lobby').classList.remove('hidden');
 });
 
-function startRound(cardCount) {
+function startRound(cardCount, speed) {
+  // Настройки этого раунда: скорость из лобби.
+  const config = { ...CONFIG, ballIntervalMs: speed.ballIntervalMs / speedUp };
   round?.stop();
   banner.hide();
   $('lobby').classList.add('hidden');
@@ -112,8 +117,8 @@ function startRound(cardCount) {
     cards.updateRemaining(round.stage, cardIndex);
   });
 
-  bus.on('mark-rejected', ({ playerId, cardIndex, cellIndex }) => {
-    if (playerId === ME) cards.rejected(cardIndex, cellIndex);
+  bus.on('mark-rejected', ({ playerId, cardIndex, cellIndex, reason }) => {
+    if (playerId === ME) cards.rejected(cardIndex, cellIndex, reason);
   });
 
   bus.on('claim-false', ({ playerId }) => {

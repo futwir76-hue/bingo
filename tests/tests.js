@@ -127,14 +127,17 @@ test('блэкаут', () => {
 });
 
 // --- раунд ---
-function setup(opts = {}) {
+// Для тестов лесенки окно «проспал» выключено: замазываем после всех шаров.
+const NO_WINDOW = { ...CONFIG, markWindowBalls: 0 };
+
+function setup(opts = {}, config = NO_WINDOW) {
   const timer = fakeTimer();
   const bus = createBus();
   const log = [];
   ['ball', 'stage-claimed', 'stage-won', 'stage-change', 'claim-false', 'round-end', 'mark-rejected']
     .forEach((e) => bus.on(e, (p) => log.push([e, p])));
   const round = createRound({
-    config: CONFIG, rng: createRng(11), bus, timer,
+    config, rng: createRng(11), bus, timer,
     players: [{ id: 'me', name: 'Вы', human: true, cardCount: 2, ...opts }],
   });
   round.start();
@@ -206,6 +209,46 @@ test('раунд: после 75-го шара есть время, потом к
   eq(round.status, 'playing', 'ещё можно домазать');
   timer.advance(CONFIG.drumEmptyGraceMs);
   eq(round.status, 'ended');
+});
+
+test('барабан: сколько шаров прошло после числа', () => {
+  const d = createDrum(createRng(3));
+  const a = d.draw(); eq(d.ballsSince(a), 0);
+  d.draw(); d.draw(); eq(d.ballsSince(a), 2);
+  eq(d.ballsSince(76), -1);
+});
+
+test('проспал: после 5 новых шаров число не замазать', () => {
+  const { round, timer, log } = setup({}, CONFIG);
+  const me = round.player('me');
+  timer.advance(CONFIG.firstBallDelayMs + CONFIG.ballIntervalMs * 74);
+  const h = round.drum.history;
+  const cellOf = (n) => { for (let ci = 0; ci < me.cards.length; ci++) { const i = me.cards[ci].index.get(n); if (i !== undefined) return [ci, i]; } return null; };
+  // ищем на карточках число, после которого вышло ровно 4 и ровно 5 шаров
+  const ok = h.slice(-5).map(cellOf).find(Boolean);
+  const late = h.slice(0, -5).map(cellOf).find(Boolean);
+  assert(ok && late, 'нужны числа на карточках');
+  assert(round.mark('me', ...ok), 'свежее число замазывается');
+  assert(!round.mark('me', ...late), 'старое не замазывается');
+  assert(log.some(([e, p]) => e === 'mark-rejected' && p.reason === 'expired'));
+});
+
+test('проспал: граница ровно 5 шаров', () => {
+  const { round, timer } = setup({ cardCount: 4 }, CONFIG);
+  const me = round.player('me');
+  timer.advance(CONFIG.firstBallDelayMs + CONFIG.ballIntervalMs * 74);
+  const h = round.drum.history;
+  const find = (n) => { for (let ci = 0; ci < 4; ci++) { const i = me.cards[ci].index.get(n); if (i !== undefined) return [ci, i]; } return null; };
+  for (let k = 1; k <= 10; k++) {
+    const n = h[h.length - k], pos = find(n);
+    if (!pos) continue;
+    eq(round.mark('me', ...pos), k <= CONFIG.markWindowBalls, `шар ${k}-й с конца`);
+  }
+});
+
+test('скорости: три режима', () => {
+  eq(CONFIG.speeds.length, 3);
+  assert(CONFIG.speeds.some((s) => s.id === CONFIG.defaultSpeed));
 });
 
 export async function runTests(out = console.log) {
