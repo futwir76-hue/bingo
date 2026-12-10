@@ -32,6 +32,8 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
     id: p.id,
     name: p.name,
     human: !!p.human,
+    bot: !!p.bot,
+    avatar: p.avatar || null,
     autoClaim: p.autoClaim ?? config.autoClaimDefault,
     lockedUntil: 0,
     cards: generateCards(rng, p.cardCount).map(createCardState),
@@ -42,16 +44,55 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
   let stageIndex = 0;
   let winners = [];          // заявки текущей ступени в окне
   const results = [];        // { stage, winners }
-  let pending = null;        // единственный игровой таймер
 
-  function schedule(fn, ms) {
-    if (pending !== null) timer.clearTimeout(pending);
-    pending = timer.setTimeout(() => { pending = null; fn(); }, ms);
+  // --- Один общий таймер: очередь задач по времени ---
+  // Задача с меткой tag заменяет прежнюю с той же меткой (ход игры — 'flow').
+  const tasks = [];          // { at, fn, tag }, по возрастанию at
+  let armed = null;
+  let armedAt = Infinity;
+
+  function at(delayMs, fn, tag) {
+    if (status === 'ended') return;
+    if (tag) cancel(tag);
+    const t = { at: timer.now() + Math.max(0, delayMs), fn, tag };
+    let i = tasks.length;
+    while (i > 0 && tasks[i - 1].at > t.at) i--;
+    tasks.splice(i, 0, t);
+    arm();
   }
 
+  function cancel(tag) {
+    for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i].tag === tag) tasks.splice(i, 1);
+  }
+
+  function arm() {
+    const first = tasks[0];
+    if (!first) { disarm(); return; }
+    if (armed !== null && armedAt <= first.at) return;
+    disarm();
+    armedAt = first.at;
+    armed = timer.setTimeout(run, Math.max(0, first.at - timer.now()));
+  }
+
+  function disarm() {
+    if (armed !== null) timer.clearTimeout(armed);
+    armed = null;
+    armedAt = Infinity;
+  }
+
+  function run() {
+    armed = null;
+    armedAt = Infinity;
+    const now = timer.now();
+    while (tasks.length && tasks[0].at <= now && status !== 'ended') tasks.shift().fn();
+    if (status !== 'ended') arm();
+  }
+
+  const schedule = (fn, ms) => at(ms, fn, 'flow');
+
   function stopTimer() {
-    if (pending !== null) timer.clearTimeout(pending);
-    pending = null;
+    tasks.length = 0;
+    disarm();
   }
 
   const stage = () => stages[stageIndex];
@@ -123,13 +164,13 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
     }
 
     const first = status === 'playing';
-    winners.push({ playerId, name: p.name, cardIndex });
+    winners.push({ playerId, name: p.name, avatar: p.avatar, bot: p.bot, cardIndex });
     if (first) {
       status = 'window';
       schedule(closeWindow, config.claimWindowMs);
     }
     bus.emit('stage-claimed', {
-      stage: stage(), stageIndex, playerId, cardIndex, first,
+      stage: stage(), stageIndex, playerId, name: p.name, avatar: p.avatar, cardIndex, first,
       windowEndsAt: now + config.claimWindowMs,
     });
     return { ok: true, cardIndex, first };
@@ -172,6 +213,8 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
 
   return {
     start, mark, claim, setAutoClaim, stop,
+    at,                                   // задача через общий таймер (для ботов)
+    hasClaimed: (id) => winners.some((w) => w.playerId === id),
     get status() { return status; },
     get stage() { return stage(); },
     get stageIndex() { return stageIndex; },

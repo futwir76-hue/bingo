@@ -1,15 +1,19 @@
-// Всплывающий баннер.
+// Всплывающий баннер по центру (для своих событий и выигрыша ступени).
 export function createBanner({ root, titleEl, textEl }) {
   let hideTimer = null;
-  function show(title, text = '', kind = '', ms = 2000) {
+  const box = root.firstElementChild;
+  const avatarsEl = document.createElement('div');
+  avatarsEl.className = 'banner-avatars';
+  box.append(avatarsEl);
+
+  function show(title, text = '', kind = '', ms = 2000, avatars = []) {
     clearTimeout(hideTimer);
     root.className = `banner ${kind}`;
     titleEl.textContent = title;
     textEl.textContent = text;
-    // перезапуск анимации
-    const box = root.firstElementChild;
+    avatarsEl.replaceChildren(...avatars);
     box.style.animation = 'none';
-    void box.offsetWidth;
+    void box.offsetWidth; // перезапуск анимации
     box.style.animation = '';
     hideTimer = setTimeout(hide, ms);
   }

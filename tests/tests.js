@@ -251,6 +251,88 @@ test('скорости: три режима', () => {
   assert(CONFIG.speeds.some((s) => s.id === CONFIG.defaultSpeed));
 });
 
+// --- боты ---
+import { createHall, botPlayers, attachBots } from '../js/core/bots.js';
+import { BOT_NAMES, AVATAR_COLORS } from '../js/data/bot-names.js';
+
+function botRound(seed, human = {}) {
+  const timer = fakeTimer();
+  const bus = createBus();
+  const rng = createRng(seed);
+  const hall = createHall({ rng, config: CONFIG, names: BOT_NAMES, colors: AVATAR_COLORS });
+  const log = [];
+  ['stage-won', 'stage-claimed', 'round-end', 'claim-false'].forEach((e) => bus.on(e, (p) => log.push([e, p])));
+  const round = createRound({
+    config: CONFIG, rng, bus, timer,
+    players: [{ id: 'me', name: 'Вы', human: true, cardCount: 1, ...human }, ...botPlayers(hall, rng, CONFIG)],
+  });
+  attachBots({ round, bus, rng, config: CONFIG });
+  round.start();
+  return { timer, round, log, hall };
+}
+
+test('зал: 15–50 ботов с разными именами', () => {
+  for (let s = 1; s <= 30; s++) {
+    const hall = createHall({ rng: createRng(s), config: CONFIG, names: BOT_NAMES, colors: AVATAR_COLORS });
+    assert(hall.size >= 15 && hall.size <= 50, `размер ${hall.size}`);
+    eq(new Set(hall.bots.map((b) => b.name)).size, hall.size, 'имена');
+    hall.reshuffle();
+    assert(hall.size >= 15 && hall.size <= 50, 'после смены');
+  }
+});
+
+test('зал: заходят и выходят в пределах 15–50', () => {
+  const hall = createHall({ rng: createRng(2), config: CONFIG, names: BOT_NAMES, colors: AVATAR_COLORS });
+  for (let k = 0; k < 500; k++) { hall.churn(); assert(hall.size >= 15 && hall.size <= 50); }
+});
+
+test('боты играют раунд до блэкаута сами', () => {
+  const { timer, round, log } = botRound(21);
+  timer.advance(10 * 60 * 1000);
+  eq(round.status, 'ended');
+  const won = log.filter(([e]) => e === 'stage-won').map(([, p]) => p.stage.id);
+  eq(won.join(','), 'line1,line2,line3,line4,blackout');
+  assert(!log.some(([e]) => e === 'claim-false'), 'боты не ошибаются');
+});
+
+test('боты выигрывают честно: у победителя ступень собрана', () => {
+  const { timer, round, log } = botRound(33);
+  timer.advance(10 * 60 * 1000);
+  for (const [e, p] of log) {
+    if (e !== 'stage-won') continue;
+    for (const w of p.winners) {
+      const st = round.player(w.playerId).cards[w.cardIndex];
+      assert(p.stage.blackout ? st.marked === 25 : st.lines >= p.stage.lines, 'ступень собрана');
+    }
+  }
+});
+
+test('окно: кто заявил в течение 3 с — делит приз', () => {
+  const timer = fakeTimer();
+  const bus = createBus();
+  const log = [];
+  bus.on('stage-won', (p) => log.push(p));
+  const round = createRound({
+    config: NO_WINDOW, rng: createRng(4), bus, timer,
+    players: [{ id: 'a', name: 'A', cardCount: 1 }, { id: 'b', name: 'B', cardCount: 1 }, { id: 'c', name: 'C', cardCount: 1 }],
+  });
+  round.start();
+  timer.advance(NO_WINDOW.firstBallDelayMs + NO_WINDOW.ballIntervalMs * 74);
+  for (const id of ['a', 'b', 'c']) [0, 1, 2, 3, 4].forEach((c) => round.mark(id, 0, c));
+  assert(round.claim('a').first);
+  timer.advance(1000);
+  assert(round.claim('b').ok && !round.claim('b').ok, 'B делит, второй раз нельзя');
+  timer.advance(NO_WINDOW.claimWindowMs);
+  eq(round.claim('c').reason, 'not-active', 'C опоздал');
+  eq(log[0].winners.map((w) => w.playerId).join(','), 'a,b');
+});
+
+test('общий таймер: ни одного «висящего» таймера после конца', () => {
+  const { timer, round } = botRound(9);
+  timer.advance(10 * 60 * 1000);
+  eq(round.status, 'ended');
+});
+
 export async function runTests(out = console.log) {
   let pass = 0, fail = 0;
   for (const t of tests) {

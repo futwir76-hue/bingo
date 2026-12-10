@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2b1b10">
 <title>Бинго 75</title>
-<meta name="claude:search" content="Игра бинго на 75 шаров для телефона. Игрок выбирает от одной до четырёх карточек 5×5, барабан выбрасывает шары, числа замазываются маркером, а кнопка «БИНГО!» забирает призы лесенкой: 1–4 линии и блэкаут. Тёплые коричневые тона, карточки как бумажные, красная клякса маркера.">
+<meta name="claude:search" content="Игра бинго на 75 шаров для телефона. Игрок выбирает от одной до четырёх карточек 5×5, барабан выбрасывает шары, числа замазываются маркером, а кнопка «БИНГО!» забирает призы лесенкой: 1–4 линии и блэкаут. В зале вместе с игроком играют боты, лобби с таймером до старта. Тёплые коричневые тона, карточки как бумажные, красная клякса маркера.">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ccircle cx=%2250%22 cy=%2250%22 r=%2248%22 fill=%22%23e3a94b%22/%3E%3Ctext x=%2250%22 y=%2268%22 font-size=%2252%22 font-weight=%22900%22 text-anchor=%22middle%22 fill=%22%232b1608%22%3EB%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
@@ -19,6 +19,15 @@
       <span class="logo-b">B</span><span class="logo-i">I</span><span class="logo-n">N</span><span class="logo-g">G</span><span class="logo-o">O</span>
     </div>
     <p class="logo-sub">75 шаров</p>
+    <div class="panel hall">
+      <div class="hall-top">
+        <h2>Зал</h2>
+        <div class="timer"><span id="lobbyTimer">0:20</span><small>до старта</small></div>
+      </div>
+      <div class="timer-bar"><div id="timerBar"></div></div>
+      <div id="hallAvatars" class="avatars"></div>
+      <div class="hall-foot"><span id="hallCount"></span><span id="hallFeed" class="feed"></span></div>
+    </div>
     <div class="panel">
       <h2>Сколько карточек?</h2>
       <div id="cardCount" class="count-picker" role="radiogroup"></div>
@@ -29,12 +38,12 @@
       <div id="speedPick" class="speed-picker" role="radiogroup"></div>
       <p class="hint">Проспал число — успей замазать, пока не вышло ещё 5 шаров.</p>
     </div>
+    <button id="playBtn" class="btn-main">Начать сейчас</button>
     <div class="panel ladder-info">
       <h2>Призы</h2>
       <ol id="lobbyLadder"></ol>
       <p class="hint">Линии считаются на каждой карточке отдельно.</p>
     </div>
-    <button id="playBtn" class="btn-main">Играть</button>
   </section>
 
   <!-- Игра -->
@@ -45,7 +54,7 @@
     <section class="balls">
       <div id="curBall" class="ball big empty"><span>—</span></div>
       <div id="lastBalls" class="last"></div>
-      <div id="ballsLeft" class="balls-left"></div>
+      <div class="balls-info"><div id="ballsLeft" class="balls-left"></div><div id="hallChip" class="hall-chip"></div></div>
     </section>
     <section id="board" class="board"></section>
     <section id="cards" class="cards"></section>
@@ -59,6 +68,9 @@
     </footer>
   </section>
 
+  <!-- Подсказка сверху (не мешает замазывать) -->
+  <div id="toast" class="toast hidden"></div>
+
   <!-- Баннер -->
   <div id="banner" class="banner hidden"><div class="banner-box"><div id="bannerTitle" class="banner-title"></div><div id="bannerText" class="banner-text"></div></div></div>
 
@@ -66,8 +78,9 @@
   <section id="results" class="overlay hidden">
     <div class="panel results-box">
       <h2>Итоги раунда</h2>
+      <p id="resultsSub" class="hint"></p>
       <ul id="resultsList"></ul>
-      <button id="againBtn" class="btn-main">Новый раунд</button>
+      <button id="againBtn" class="btn-main">В зал</button>
     </div>
   </section>
 
