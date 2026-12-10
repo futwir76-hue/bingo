@@ -80,11 +80,12 @@ export function createGameScreen({ session, round, roundBus, pool, banner, toast
     refreshButton();
   });
 
-  on(roundBus, 'stage-claimed', ({ playerId, name, avatar, cardIndex, stage, first }) => {
+  on(roundBus, 'stage-claimed', ({ playerId, name, avatar, cardIndex, stage, first, carried }) => {
     if (playerId === meId) {
       cards.setWin(cardIndex, true);
       toast.hide();
-      banner.show('БИНГО!', first ? stage.name : `${stage.name} — успели, делите приз`, '', rc.claimWindowMs, [avatarEl(ME_AVATAR)]);
+      const text = carried ? `И ещё: ${stage.name}` : first ? stage.name : `${stage.name} — успели, делите приз`;
+      banner.show('БИНГО!', text, '', rc.claimWindowMs, [avatarEl(ME_AVATAR)]);
     } else if (first && !round.hasClaimed(meId)) {
       toast.show([avatarEl(avatar, 'sm'), `${name}: БИНГО! Тоже собрали? Жмите — 3 с`], rc.claimWindowMs, 'hot');
     }

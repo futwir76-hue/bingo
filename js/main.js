@@ -64,6 +64,7 @@ const SCREENS = ['rooms', 'lobby', 'game'];
 function showScreen(name) {
   SCREENS.forEach((s) => $(s).classList.toggle('hidden', s !== name));
   $('results').classList.add('hidden');
+  $('exitAsk').classList.add('hidden');
   banner.hide();
   toast.hide();
   window.scrollTo(0, 0);
@@ -117,6 +118,7 @@ $('createBtn').addEventListener('click', () => roomForm.open());
 let session = null;
 let game = null;
 let lobbyTick = null;
+let roundPaid = 0;
 
 const hallView = createHallView({
   avatarsEl: $('hallAvatars'), countEl: $('hallCount'), feedEl: $('hallFeed'),
@@ -176,7 +178,8 @@ function enterRoom(room) {
   s.bus.on('need-coins', ({ price }) => {
     banner.show('Не хватает монет', `Карточка здесь стоит ${fmt(price)}. Выберите комнату дешевле или загляните завтра за бонусом.`, 'bad', 3500);
   });
-  s.bus.on('round', ({ round, roundBus, pool }) => {
+  s.bus.on('round', ({ round, roundBus, pool, paid }) => {
+    roundPaid = paid;
     stopLobbyTick();
     updateCoins();
     showScreen('game');
@@ -191,6 +194,22 @@ function enterRoom(room) {
 $('playBtn').addEventListener('click', () => session?.startNow());
 $('backBtn').addEventListener('click', showRooms);
 $('againBtn').addEventListener('click', () => session?.backToLobby());
+
+// ---------- Выйти из раунда в лобби (с предупреждением) ----------
+// Раунд на паузу не ставим: в онлайне он идёт и без игрока.
+function openExit() {
+  if (session?.state !== 'playing') { session?.backToLobby(); return; } // итоги — выходим сразу
+  $('exitText').innerHTML =
+    `Раунд продолжится без вас. Билеты <b>−${fmt(roundPaid)}</b> не вернутся, ` +
+    'ещё не разыгранные призы этого раунда вы не получите. Уже выигранное остаётся у вас.';
+  $('exitAsk').classList.remove('hidden');
+}
+const closeExit = () => $('exitAsk').classList.add('hidden');
+$('exitBtn').addEventListener('click', openExit);
+$('exitStay').addEventListener('click', closeExit);
+$('exitX').addEventListener('click', closeExit);
+$('exitAsk').addEventListener('click', (e) => { if (e.target === $('exitAsk')) closeExit(); });
+$('exitGo').addEventListener('click', () => { closeExit(); session?.backToLobby(); });
 
 // ---------- «Как играть» ----------
 // Пока открыто, таймер лобби стоит. В первый раз открывается само.
@@ -211,7 +230,8 @@ $('helpX').addEventListener('click', closeHelp);
 $('help').addEventListener('click', (e) => { if (e.target === $('help')) closeHelp(); });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (!$('help').classList.contains('hidden')) closeHelp();
+  if (!$('exitAsk').classList.contains('hidden')) closeExit();
+  else if (!$('help').classList.contains('hidden')) closeHelp();
   else if (!$('create').classList.contains('hidden')) roomForm.close();
 });
 

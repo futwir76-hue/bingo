@@ -6,7 +6,7 @@
 //   cell-marked   { playerId, cardIndex, cellIndex, number }
 //   mark-rejected { playerId, cardIndex, cellIndex, reason: 'not-drawn' | 'expired' }
 //   claim-false   { playerId, lockedUntil }
-//   stage-claimed { stage, stageIndex, playerId, cardIndex, first, windowEndsAt }
+//   stage-claimed { stage, stageIndex, playerId, cardIndex, first, windowEndsAt, carried }
 //   stage-won     { stage, stageIndex, winners }
 //   stage-change  { stage, stageIndex }
 //   auto-claim    { playerId, on }
@@ -43,6 +43,7 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
   let status = 'idle';
   let stageIndex = 0;
   let winners = [];          // заявки текущей ступени в окне
+  let carry = [];            // кто заявил прошлую ступень: их «БИНГО!» идёт и на следующие
   const results = [];        // { stage, winners }
 
   // --- Один общий таймер: очередь задач по времени ---
@@ -150,7 +151,7 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
     for (const p of ps) if (p.autoClaim) tryAutoClaim(p);
   }
 
-  function claim(playerId) {
+  function claim(playerId, carried = false) {
     const p = byId.get(playerId);
     if (!p) return { ok: false, reason: 'no-player' };
     if (status !== 'playing' && status !== 'window') return { ok: false, reason: 'not-active' };
@@ -173,7 +174,7 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
     }
     bus.emit('stage-claimed', {
       stage: stage(), stageIndex, playerId, name: p.name, avatar: p.avatar, cardIndex, first,
-      windowEndsAt: now + config.claimWindowMs,
+      windowEndsAt: now + config.claimWindowMs, carried,
     });
     return { ok: true, cardIndex, first };
   }
@@ -182,6 +183,7 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
     const won = { stage: stage(), stageIndex, winners: winners.slice() };
     results.push(won);
     bus.emit('stage-won', won);
+    carry = winners.map((w) => w.playerId);
     winners = [];
     if (stage().blackout || stageIndex >= stages.length - 1) { end('blackout'); return; }
     status = 'pause';
@@ -190,8 +192,20 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
       status = 'playing';
       bus.emit('stage-change', { stage: stage(), stageIndex });
       schedule(drawNext, config.ballIntervalMs);
+      claimCarried();
       checkAutoClaims();
     }, config.stagePauseMs);
+  }
+
+  // Одно «БИНГО!» — все доступные ступени подряд: кто взял прошлую ступень
+  // и уже собрал эту, заявляет её сразу, без нового нажатия.
+  function claimCarried() {
+    const ids = carry;
+    carry = [];
+    for (const id of ids) {
+      const p = byId.get(id);
+      if (p && findWinningCard(p.cards, stage()) >= 0) claim(id, true);
+    }
   }
 
   function setAutoClaim(playerId, on) {

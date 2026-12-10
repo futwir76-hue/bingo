@@ -91,6 +91,7 @@
   <!-- Игра -->
   <section id="game" class="screen hidden">
     <header class="top">
+      <button id="exitBtn" class="btn-exit" type="button" aria-label="Выйти в лобби">←</button>
       <div id="ladder" class="ladder"></div>
     </header>
     <section class="balls">
@@ -130,10 +131,23 @@
         <li><b>Шары выпадают по одному.</b> Есть число на карточке — нажмите, оно замажется. Ещё не выпавшее замазать нельзя.</li>
         <li><b>Проспали число?</b> Его можно замазать, пока не вышло ещё 5 шаров. Потом оно сгорает. Шары вверху — как раз те, что ещё можно замазать.</li>
         <li><b>Призы по очереди:</b> 1 линия (3% банка) → 2 линии (5%) → 3 (7%) → 4 (10%) → блэкаут, вся карточка (75%). Линия — ряд, столбец или диагональ, FREE уже закрыта. Линии считаются на каждой карточке отдельно; «ещё N» — сколько клеток до приза.</li>
-        <li><b>Собрали — жмите «БИНГО!».</b> Ошибётесь — кнопка заблокируется на 5 с. Кто успел за 3 с после первого, делит приз. «Авто» — «БИНГО!» нажмётся само.</li>
+        <li><b>Собрали — жмите «БИНГО!».</b> Одно нажатие забирает все ступени, что уже собраны на карточке. Ошибётесь — кнопка заблокируется на 5 с. Кто успел за 3 с после первого, делит приз. «Авто» — «БИНГО!» нажмётся само.</li>
         <li><b>Блэкаут забрали — раунд окончен.</b> Итоги, выигрыш на баланс, и в зале начинается новый раунд.</li>
       </ol>
       <button id="helpClose" class="btn-main" type="button">Понятно</button>
+    </div>
+  </section>
+
+  <!-- Выйти из раунда? -->
+  <section id="exitAsk" class="overlay hidden" role="dialog" aria-labelledby="exitTitle">
+    <div class="panel results-box">
+      <div class="help-head">
+        <h2 id="exitTitle">Выйти из раунда?</h2>
+        <button id="exitX" class="help-x" type="button" aria-label="Закрыть">×</button>
+      </div>
+      <p id="exitText" class="exit-text"></p>
+      <button id="exitStay" class="btn-main" type="button">Остаться</button>
+      <button id="exitGo" class="btn-leave" type="button">Выйти в лобби</button>
     </div>
   </section>
 

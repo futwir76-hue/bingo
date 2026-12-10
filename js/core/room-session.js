@@ -164,7 +164,7 @@ export function createRoomSession({
     pauseLobby, resumeLobby, setMyCards, startNow, backToLobby, stop,
     // действия игрока в раунде
     mark: (ci, i) => round?.mark(me.id, ci, i) ?? false,
-    claim: () => round?.claim(me.id) ?? { ok: false, reason: 'no-round' },
+    claim: () => round?.claim(me.id, false) ?? { ok: false, reason: 'no-round' },
     setAutoClaim(on) { myAuto = !!on; round?.setAutoClaim(me.id, myAuto); },
     get state() { return state; },
     get round() { return round; },

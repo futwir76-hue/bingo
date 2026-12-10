@@ -424,3 +424,17 @@ body {
 #resultsList li { align-items: center; gap: 8px; }
 #resultsList li .who { flex: 1; min-width: 0; }
 .version { margin: 0; font-size: 12px; color: #8a6e52; }
+
+/* ---------- Выход из раунда ---------- */
+.btn-exit {
+  flex: 0 0 auto; width: 40px; height: 40px; border-radius: 50%; cursor: pointer;
+  background: var(--panel); border: 1px solid var(--panel-edge); color: var(--cream);
+  font: 800 20px/1 system-ui; display: grid; place-items: center; padding: 0 0 2px;
+}
+#game.compact .btn-exit { width: 34px; height: 34px; font-size: 17px; }
+.exit-text { margin: 0; font-size: 15px; line-height: 1.45; color: #e7d3b2; }
+.exit-text b { color: var(--gold); }
+.btn-leave {
+  height: 50px; border-radius: 14px; border: 2px solid var(--bad); background: transparent;
+  color: #ff9a85; font: 800 16px/1 system-ui; cursor: pointer;
+}

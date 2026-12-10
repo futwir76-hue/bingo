@@ -179,6 +179,42 @@ test('раунд: лесенка 1→2 линии, окно и пауза', () =
   eq(round.claim('me').reason, 'false', 'одной линии мало для 2 линий');
 });
 
+test('раунд: одно «БИНГО!» — все доступные ступени подряд', () => {
+  const { round, timer, log } = setup();
+  drawAll(timer);
+  [0, 1, 2].forEach((r) => markRow(round, 0, r)); // 3 линии на одной карточке
+  assert(round.claim('me').ok, 'одно нажатие');
+  timer.advance((CONFIG.claimWindowMs + CONFIG.stagePauseMs) * 3);
+  const won = log.filter(([e]) => e === 'stage-won').map(([, p]) => p.stage.id);
+  eq(won.join(','), 'line1,line2,line3', 'взял три ступени');
+  eq(round.stage.id, 'line4');
+  eq(round.status, 'playing', 'на 4 линии линий мало — ждём');
+  const carried = log.filter(([e, p]) => e === 'stage-claimed' && p.carried).length;
+  eq(carried, 2, 'ступени 2 и 3 — без нового нажатия');
+});
+
+test('раунд: цепочка «БИНГО!» не мешает делить приз в окне', () => {
+  const timer = fakeTimer();
+  const bus = createBus();
+  const won = [];
+  bus.on('stage-won', (p) => won.push(p));
+  const round = createRound({
+    config: NO_WINDOW, rng: createRng(5), bus, timer,
+    players: [{ id: 'a', name: 'A', cardCount: 1 }, { id: 'b', name: 'B', cardCount: 1 }],
+  });
+  round.start();
+  timer.advance(CONFIG.firstBallDelayMs + CONFIG.ballIntervalMs * 74);
+  [0, 1].forEach((r) => [0, 1, 2, 3, 4].forEach((c) => round.mark('a', 0, r * 5 + c)));
+  [0, 1].forEach((r) => [0, 1, 2, 3, 4].forEach((c) => round.mark('b', 0, r * 5 + c)));
+  round.claim('a');
+  timer.advance(CONFIG.claimWindowMs + CONFIG.stagePauseMs); // A сразу заявил 2 линии
+  eq(round.status, 'window');
+  assert(round.claim('b').ok, 'B успевает в окно');
+  timer.advance(CONFIG.claimWindowMs);
+  eq(won[0].winners.map((w) => w.playerId).join(','), 'a');
+  eq(won[1].winners.map((w) => w.playerId).join(','), 'a,b');
+});
+
 test('раунд: линии на разных карточках не суммируются', () => {
   const { round, timer } = setup();
   drawAll(timer);
