@@ -308,3 +308,29 @@ body {
   .logo span { width: 44px; height: 44px; font-size: 24px; }
   .help-q { width: 40px; height: 40px; font-size: 20px; top: 8px; right: 8px; }
 }
+
+/* ---------- Карточки под размер экрана ----------
+   Размер клетки --cell считает fit() в cards-view.js по свободному месту. */
+.cards { --cell: 40px; grid-template-columns: max-content; justify-content: center; }
+.cards.n1 { max-width: none; margin: 0; }
+.cards.n2, .cards.n3, .cards.n4 { grid-template-columns: repeat(2, max-content); gap: 8px; }
+.grid { grid-template-columns: repeat(5, var(--cell)); }
+.cell { width: var(--cell); height: var(--cell-h, var(--cell)); aspect-ratio: auto; font-size: calc(var(--cell) * .42); }
+.cards.n2 .cell, .cards.n3 .cell, .cards.n4 .cell { font-size: calc(var(--cell) * .42); }
+.grid .h { font-size: calc(var(--cell) * .34); padding: 1px 0; line-height: 1.2; }
+.cards .cell.free { font-size: calc(var(--cell) * .2); }
+.cards.n1 .cell.free { font-size: calc(var(--cell) * .2); }
+.card-head { font-size: clamp(10px, calc(var(--cell) * .3), 13px); padding-bottom: 3px; }
+
+/* Компактный верх, если карточкам тесно */
+#game.compact .top { margin-bottom: 5px; }
+#game.compact .step { padding: 3px 5px; font-size: 11px; }
+#game.compact .balls { margin-bottom: 5px; gap: 8px; }
+#game.compact .ball.big { width: 50px; height: 50px; font-size: 17px; }
+#game.compact .ball.big small { font-size: 10px; }
+#game.compact .last .ball { width: 28px; height: 28px; font-size: 11px; }
+#game.compact .board { padding: 4px; margin-bottom: 6px; gap: 1px; }
+#game.compact .board .n { height: 14px; font-size: 9px; }
+#game.compact .board .lt { font-size: 10px; }
+#game.compact { padding-top: 6px; }
+#game.tight .board { display: none; }

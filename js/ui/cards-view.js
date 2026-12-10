@@ -96,5 +96,33 @@ export function createCardsView({ container, player, onTap }) {
     }));
   }
 
-  return { marked, rejected, updateRemaining, setWin, clearWins, syncAll };
+  // Подогнать клетки под свободное место. Перебираем раскладки (рядом / друг под другом)
+  // и берём ту, где клетки крупнее. Лишнюю высоту отдаём клеткам (чуть выше, чем шире).
+  function fit(availHeight) {
+    const n = player.cards.length;
+    const layouts = n === 1 ? [[1, 1]] : n === 2 ? [[2, 1], [1, 2]] : n === 3 ? [[2, 2], [1, 3]] : [[2, 2]];
+    const gap = 8;
+    const width = container.clientWidth;
+    const pad = 14;                // поля карточки
+    const head = 18;               // строка «Карточка 1 · ещё 3»
+    const fixed = pad + head + 2 * 5 + 4;
+    const max = n === 1 ? 62 : 56;
+    let best = null;
+    for (const [cols, rows] of layouts) {
+      const byW = ((width - gap * (cols - 1)) / cols - pad - 4 * 2) / 5;
+      const perCardH = (availHeight - gap * (rows - 1)) / rows;
+      const byH = (perCardH - fixed) / 5.42;
+      const cell = Math.min(byW, byH, max);
+      if (!best || cell > best.cell) best = { cols, rows, cell, byW, byH, perCardH };
+    }
+    const cell = Math.max(20, Math.floor(best.cell));
+    const rowH = (best.perCardH - fixed - cell * 0.42) / 5;
+    const cellH = Math.max(cell, Math.floor(Math.min(rowH, cell * 1.2)));
+    container.style.setProperty('--cell', `${cell}px`);
+    container.style.setProperty('--cell-h', `${cellH}px`);
+    container.style.gridTemplateColumns = `repeat(${best.cols}, max-content)`;
+    return { cell, heightBound: best.byH < Math.min(best.byW, max) };
+  }
+
+  return { marked, rejected, updateRemaining, setWin, clearWins, syncAll, fit };
 }

@@ -256,6 +256,29 @@ function startRound(cardCount, speed) {
     }), 1200);
   });
 
+  // Карточки под экран: если тесно — сначала сжимаем верх, потом клетки.
+  const game = $('game');
+  function fitScreen() {
+    const avail = () => {
+      const top = $('cards').getBoundingClientRect().top + window.scrollY;
+      const bottom = document.querySelector('.bottom').offsetHeight;
+      return window.innerHeight - top - bottom - 4;
+    };
+    game.classList.remove('compact', 'tight');
+    let f = cards.fit(avail());
+    if (f.heightBound && f.cell < 46 && me.cards.length > 1) {
+      game.classList.add('compact');
+      f = cards.fit(avail());
+    }
+    if (f.heightBound && f.cell < 27) {
+      game.classList.add('tight'); // совсем мало места: прячем табло 75 чисел
+      f = cards.fit(avail());
+    }
+  }
+  window.onresize = fitScreen;
+  if (window.visualViewport) window.visualViewport.onresize = fitScreen;
+  fitScreen();
+
   round.start();
   cards.updateRemaining(round.stage);
   refreshLadder();
