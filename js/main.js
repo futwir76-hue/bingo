@@ -225,5 +225,10 @@ if (bonus) {
 }
 if (!store.get('helpSeen', false)) openHelp();
 
+// Установка как приложение (PWA): офлайн-кэш. Во встроенных окнах (артефакт) не работает — и не нужно.
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  try { navigator.serviceWorker.register('sw.js').catch(() => {}); } catch { /* недоступно */ }
+}
+
 // Для проверки из консоли.
 window.__bingo = { get session() { return session; }, get round() { return session?.round; }, wallet, config };

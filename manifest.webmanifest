@@ -1,0 +1,17 @@
+{
+  "name": "Бинго 75",
+  "short_name": "Бинго 75",
+  "description": "Бинго на 75 шаров: комнаты, карточки, маркер и призы. Игровые монеты, без реальных денег.",
+  "lang": "ru",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#2b1b10",
+  "theme_color": "#2b1b10",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
