@@ -107,14 +107,16 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
   function drawNext() {
     if (status !== 'playing') return;
     const n = drum.draw();
+    // Сначала планируем следующий шаг, потом рассылаем событие: если по событию
+    // сразу кто-то заявит «БИНГО!», его окно заменит наш шаг, а не наоборот.
     if (n === null) {
       // Шары кончились: даём время домазать и заявить, потом конец.
-      bus.emit('drum-empty', { graceMs: config.drumEmptyGraceMs });
       schedule(() => end('drum-empty'), config.drumEmptyGraceMs);
+      bus.emit('drum-empty', { graceMs: config.drumEmptyGraceMs });
       return;
     }
-    bus.emit('ball', { number: n, history: drum.history });
     schedule(drawNext, config.ballIntervalMs);
+    bus.emit('ball', { number: n, history: drum.history });
   }
 
   function mark(playerId, cardIndex, cellIndex) {

@@ -2,8 +2,9 @@
 import { findWinningCard } from './prizes.js';
 
 // --- Зал: кто сидит, кто приходит и уходит ---
-export function createHall({ rng, config, names, colors }) {
-  const { minBots, maxBots } = config.hall;
+// limits — { minBots, maxBots } комнаты; по умолчанию из config.hall.
+export function createHall({ rng, config, names, colors, limits }) {
+  const { minBots, maxBots } = limits || config.hall;
   let nextId = 1;
   let bots = [];
 
@@ -44,11 +45,11 @@ export function createHall({ rng, config, names, colors }) {
   };
 }
 
-// Игроки-боты для раунда: у каждого 1–4 карточки.
-export function botPlayers(hall, rng, config) {
+// Игроки-боты для раунда: у каждого 1–maxCards карточек.
+export function botPlayers(hall, rng, config, maxCards = config.bots.maxCards) {
   return hall.bots.map((b) => ({
     id: b.id, name: b.name, avatar: b.avatar, bot: true, autoClaim: false,
-    cardCount: rng.int(config.bots.minCards, config.bots.maxCards),
+    cardCount: rng.int(config.bots.minCards, Math.min(config.bots.maxCards, maxCards)),
   }));
 }
 
@@ -60,6 +61,11 @@ export function attachBots({ round, bus, rng, config }) {
   const bots = round.players.filter((p) => p.bot);
   const claiming = new Set();
   const delay = ([a, b]) => rng.int(a, b);
+  // Бот должен успеть замазать до того, как число сгорит (важно на быстрых скоростях).
+  const markCap = config.markWindowBalls
+    ? Math.max(200, config.ballIntervalMs * (config.markWindowBalls - 1) - 100)
+    : Infinity;
+  const markDelay = () => Math.min(delay(cfg.markDelayMs), markCap);
 
   function checkClaim(b) {
     if (claiming.has(b.id) || round.hasClaimed(b.id)) return;
@@ -83,7 +89,7 @@ export function attachBots({ round, bus, rng, config }) {
       });
       if (!hits.length) continue;
       if (rng.next() < cfg.missChance) continue; // проспал
-      round.at(delay(cfg.markDelayMs), () => {
+      round.at(markDelay(), () => {
         for (const [ci, i] of hits) round.mark(b.id, ci, i);
         checkClaim(b);
       });

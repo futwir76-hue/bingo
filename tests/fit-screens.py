@@ -13,13 +13,14 @@ async def main():
                 await ctx.add_init_script(f"localStorage.setItem('bingo75.helpSeen','true');localStorage.setItem('bingo75.cards','{n}')")
                 pg = await ctx.new_page(); pg.on('pageerror', lambda e: errors.append(str(e)))
                 await pg.goto('http://localhost:8765/?seed=3&lobby=60'); await pg.wait_for_timeout(300)
+                await pg.click('.room >> nth=1'); await pg.wait_for_timeout(300)
                 await pg.click('#playBtn'); await pg.wait_for_timeout(2500)
                 r = await pg.evaluate('''() => { const c=document.getElementById('cards'); const cr=c.getBoundingClientRect(); const br=document.getElementById('bingoBtn').getBoundingClientRect();
                   return {scroll: document.documentElement.scrollHeight - innerHeight, cell: getComputedStyle(c).getPropertyValue('--cell'), compact: document.getElementById('game').classList.contains('compact'), gapToBtn: Math.round(br.top - cr.bottom), right: Math.round(innerWidth - cr.right), left: Math.round(cr.left)} }''')
                 ok = r['scroll'] <= 1 and r['gapToBtn'] >= 0
                 print(f"{n} карт. {name:18} {w}x{h}: {'OK ' if ok else 'НЕТ'} клетка {r['cell']:>5} compact={r['compact']!s:5} прокрутка {r['scroll']} до кнопки {r['gapToBtn']}")
                 if n == 4 and (w,h) in [(360,640),(390,844),(360,560)]:
-                    await pg.screenshot(path=f'/home/claude/check/fit-{n}-{w}x{h}.png')
+                    await pg.screenshot(path=f'/tmp/fit-{n}-{w}x{h}.png')
                 await ctx.close()
             await b.close()
     finally: srv.terminate()

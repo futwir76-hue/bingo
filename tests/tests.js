@@ -333,6 +333,123 @@ test('общий таймер: ни одного «висящего» тайме
   eq(round.status, 'ended');
 });
 
+// --- монетки и комнаты ---
+import { computePool, splitPrize, affordableCards } from '../js/core/economy.js';
+import { createWallet } from '../js/core/wallet.js';
+import { normalizeRoom, hallLimits, DEFAULT_ROOMS } from '../js/core/rooms.js';
+import { createRoomSession } from '../js/core/room-session.js';
+
+test('банк: комиссия 10%, доли ступеней, сумма сходится', () => {
+  const p = computePool({ cards: 84, ticketPrice: 25, commission: 0.1, stages: CONFIG.stages });
+  eq(p.bank, 2100); eq(p.fee, 210); eq(p.net, 1890);
+  eq(p.prizes.line1, 56); eq(p.prizes.line3, 132);
+  eq(Object.values(p.prizes).reduce((a, b) => a + b, 0), p.net, 'всё раздаётся');
+  assert(p.prizes.blackout > 1400);
+});
+
+test('делёж приза и сколько карточек по карману', () => {
+  eq(splitPrize(100, 3).each, 33); eq(splitPrize(100, 3).burned, 1);
+  eq(affordableCards(90, 25, 4), 3); eq(affordableCards(10, 25, 4), 0); eq(affordableCards(1000, 25, 2), 2);
+});
+
+function memWallet(init) {
+  let saved = init ? JSON.parse(JSON.stringify(init)) : null;
+  return createWallet({ load: () => saved, save: (s) => { saved = JSON.parse(JSON.stringify(s)); }, config: CONFIG });
+}
+
+test('кошелёк: старт 500, списание, начисление, бонус раз в день', () => {
+  const w = memWallet();
+  eq(w.balance, 500);
+  eq(w.claimDaily('2026-12-10'), 0, 'в первый день бонуса нет — есть стартовые');
+  assert(w.charge(100)); eq(w.balance, 400);
+  assert(!w.charge(1000), 'больше баланса нельзя');
+  w.credit(57); eq(w.balance, 457);
+  eq(w.claimDaily('2026-12-10'), 0);
+  eq(w.claimDaily('2026-12-11'), 100); eq(w.balance, 557);
+  eq(w.claimDaily('2026-12-11'), 0);
+  eq(w.stats.won, 57); eq(w.stats.spent, 100);
+});
+
+test('комната: настройки приводятся к допустимым', () => {
+  const r = normalizeRoom({ name: '  Моя   ', players: 999, ticketPrice: 30, speed: 'turbo', lobbySec: 15, maxCards: 9 }, CONFIG, () => 'x');
+  eq(r.name, 'Моя'); eq(r.players, 50); eq(r.ticketPrice, 25); eq(r.speed, 'normal'); eq(r.maxCards, 4);
+  assert([10, 20].includes(r.lobbySec));
+  const h = hallLimits({ players: 10 });
+  eq(h.maxBots, 9); assert(h.minBots >= 6 && h.minBots <= 9);
+  DEFAULT_ROOMS.forEach((d) => eq(JSON.stringify(normalizeRoom(d, CONFIG)), JSON.stringify({ ...d, own: false })));
+});
+
+function sessionSetup(room, walletInit) {
+  const timer = fakeTimer();
+  const wallet = memWallet(walletInit);
+  const s = createRoomSession({
+    room: normalizeRoom(room, CONFIG), config: CONFIG, rng: createRng(77), wallet,
+    names: BOT_NAMES, colors: AVATAR_COLORS, timer, autoClaim: true,
+  });
+  const log = [];
+  ['lobby', 'need-coins', 'round', 'payout', 'results'].forEach((e) => s.bus.on(e, (p) => log.push([e, p])));
+  // «игрок» замазывает всё сразу (автоклейм включён)
+  s.bus.on('round', ({ round, roundBus }) => roundBus.on('ball', ({ number }) => {
+    round.player('me').cards.forEach((st, ci) => { const i = st.index.get(number); if (i !== undefined) round.mark('me', ci, i); });
+  }));
+  return { s, timer, wallet, log };
+}
+
+test('сессия: лобби → билет списан → раунд → выплаты сходятся с балансом', () => {
+  const { s, timer, wallet, log } = sessionSetup({ id: 'c', name: 'Т', players: 20, ticketPrice: 25, speed: 'fast', lobbySec: 10, maxCards: 4 });
+  s.setMyCards(4);
+  s.open();
+  eq(s.state, 'lobby');
+  timer.advance(10 * 1000);
+  eq(s.state, 'playing');
+  eq(wallet.balance, 400, 'списано 4 × 25');
+  timer.advance(20 * 60 * 1000);
+  eq(s.state, 'results');
+  const res = log.find(([e]) => e === 'results')[1];
+  eq(res.payouts.length, 5);
+  eq(wallet.balance, 400 + res.myWon, 'баланс = остаток + выигрыш');
+  const paidOut = res.payouts.reduce((a, p) => a + p.each * p.winners.length, 0);
+  assert(paidOut <= res.pool.net && paidOut >= res.pool.net - 10, 'раздан почти весь банк');
+});
+
+test('сессия: не хватает монет — раунд не начинается', () => {
+  const { s, timer, wallet, log } = sessionSetup({ id: 'h', name: 'Х', players: 10, ticketPrice: 250, lobbySec: 10 }, { balance: 100, lastDaily: '2026-12-10', stats: {} });
+  s.open();
+  timer.advance(10 * 1000);
+  assert(log.some(([e]) => e === 'need-coins'));
+  eq(s.state, 'lobby'); eq(wallet.balance, 100);
+});
+
+test('сессия: карточек берётся сколько по карману', () => {
+  const { s, timer, wallet, log } = sessionSetup({ id: 'c', name: 'Т', players: 10, ticketPrice: 50, lobbySec: 10 }, { balance: 120, lastDaily: '2026-12-10', stats: {} });
+  s.setMyCards(4); s.open(); timer.advance(10 * 1000);
+  eq(log.find(([e]) => e === 'round')[1].myCards, 2); eq(wallet.balance, 20);
+});
+
+test('сессия: снова в лобби, зал меняется, раунд можно начать сразу', () => {
+  const { s, timer } = sessionSetup({ id: 'c', name: 'Т', players: 30, ticketPrice: 5, lobbySec: 60, speed: 'fast' });
+  s.open(); assert(s.startNow()); eq(s.state, 'playing');
+  timer.advance(20 * 60 * 1000); eq(s.state, 'results');
+  s.backToLobby(); eq(s.state, 'lobby');
+  const left = s.pauseLobby(); assert(left > 0); eq(s.state, 'lobby-paused');
+  s.resumeLobby(); eq(s.state, 'lobby');
+  s.stop(); eq(s.state, 'closed');
+});
+
+test('раунд: «БИНГО!» прямо в момент шара не ломает ход раунда', () => {
+  const timer = fakeTimer();
+  const bus = createBus();
+  const round = createRound({ config: NO_WINDOW, rng: createRng(8), bus, timer,
+    players: [{ id: 'me', name: 'Вы', cardCount: 4, autoClaim: true }] });
+  bus.on('ball', ({ number }) => round.player('me').cards.forEach((st, ci) => {
+    const i = st.index.get(number); if (i !== undefined) round.mark('me', ci, i);
+  }));
+  round.start();
+  timer.advance(30 * 60 * 1000);
+  eq(round.status, 'ended');
+  eq(round.results.length, 5);
+});
+
 export async function runTests(out = console.log) {
   let pass = 0, fail = 0;
   for (const t of tests) {

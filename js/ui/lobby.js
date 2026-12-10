@@ -1,47 +1,50 @@
-// Лобби: выбор числа карточек и список призов.
+// Лобби комнаты: название, условия, выбор карточек (с ценой), примерные призы.
 import { el } from './dom.js';
+import { estimateBank } from '../core/rooms.js';
+import { fmt, roomMeta, estimatePrizes } from './rooms-view.js';
 
-const WORDS = ['', 'карточка', 'карточки', 'карточки', 'карточки'];
+export function createLobbyView({ els, config, onPick }) {
+  let buttons = [];
 
-export function createLobby({ pickerEl, speedEl, ladderEl, config, initial, initialSpeed, onChange, onSpeed }) {
-  let speed = config.speeds.some((s) => s.id === initialSpeed) ? initialSpeed : config.defaultSpeed;
-  const speedButtons = config.speeds.map((s) => {
-    const b = el('button');
-    b.type = 'button';
-    b.setAttribute('role', 'radio');
-    b.textContent = s.name;
-    b.append(el('small', '', `каждые ${String(s.ballIntervalMs / 1000).replace('.', ',')} с`));
-    b.addEventListener('click', () => { speed = s.id; refreshSpeed(); onSpeed?.(s.id); });
-    return [s.id, b];
-  });
-  speedEl.replaceChildren(...speedButtons.map(([, b]) => b));
-  function refreshSpeed() {
-    speedButtons.forEach(([id, b]) => b.setAttribute('aria-checked', String(id === speed)));
+  function render({ room, myCards, balance }) {
+    els.title.textContent = room.name;
+    els.info.textContent = roomMeta(room, config);
+    buttons = [];
+    els.picker.replaceChildren();
+    for (let n = 1; n <= config.maxCards; n++) {
+      const b = el('button');
+      b.type = 'button';
+      b.setAttribute('role', 'radio');
+      b.textContent = String(n);
+      b.append(el('small', '', fmt(n * room.ticketPrice)));
+      b.disabled = n > room.maxCards;
+      b.addEventListener('click', () => onPick(n));
+      els.picker.append(b);
+      buttons.push([n, b]);
+    }
+    update({ room, myCards, balance });
   }
-  refreshSpeed();
 
-  let value = initial;
-  const buttons = [];
-  pickerEl.innerHTML = '';
-  for (let n = config.minCards; n <= config.maxCards; n++) {
-    const b = el('button');
-    b.type = 'button';
-    b.setAttribute('role', 'radio');
-    b.textContent = String(n);
-    b.append(el('small', '', WORDS[n] || 'карточек'));
-    b.addEventListener('click', () => { value = n; refresh(); onChange?.(n); });
-    pickerEl.append(b);
-    buttons.push([n, b]);
+  function update({ room, myCards, balance }) {
+    buttons.forEach(([n, b]) => b.setAttribute('aria-checked', String(n === myCards)));
+    const can = Math.floor(balance / room.ticketPrice);
+    els.hint.classList.toggle('bad', can < myCards);
+    if (can === 0) {
+      els.hint.textContent = 'Не хватает монет даже на одну карточку. Выберите комнату дешевле или загляните завтра за бонусом.';
+    } else if (can < myCards) {
+      els.hint.textContent = `Монет хватит на ${can} карт. — столько и возьмём.`;
+    } else {
+      els.hint.textContent = `Билеты: ${fmt(myCards * room.ticketPrice)} монет спишутся при старте.`;
+    }
+    const net = estimateBank(room, config, myCards);
+    els.bank.textContent = `банк ~${fmt(net)}`;
+    const pr = estimatePrizes(net, config);
+    els.ladder.replaceChildren(...config.stages.map((s, i) => {
+      const li = el('li', '', s.blackout ? `${s.name} — суперприз` : s.name);
+      li.append(el('span', '', `~${fmt(pr[i])}`));
+      return li;
+    }));
   }
-  ladderEl.innerHTML = '';
-  config.stages.forEach((s) => ladderEl.append(el('li', '', s.blackout ? `${s.name} — суперприз` : s.name)));
 
-  function refresh() {
-    buttons.forEach(([n, b]) => b.setAttribute('aria-checked', String(n === value)));
-  }
-  refresh();
-  return {
-    get value() { return value; },
-    get speed() { return config.speeds.find((s) => s.id === speed); },
-  };
+  return { render, update };
 }

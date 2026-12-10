@@ -1,17 +1,21 @@
-// Баланс: сколько ступеней в среднем берёт живой игрок против ботов.
-// Запуск: node tests/simulate.js [раундов] [карточек] [реакция_мс]
-// Игрок моделируется так: замазывает число через «реакцию», жмёт «БИНГО!» ещё через реакцию.
+// Баланс и окупаемость: игрок против ботов в комнате, с банком и призами.
+// Запуск: node tests/simulate.js [раундов] [карточек] [реакция_мс] [комната] [пропуск_игрока]
+//   комната — id из DEFAULT_ROOMS (по умолчанию classic)
+//   пропуск_игрока — шанс проспать шар (0 — игрок без ошибок, 0.03 — как бот)
+// Переменная MISS=0.05 меняет шанс пропуска у ботов.
 import { CONFIG } from '../js/config.js';
 import { createRng } from '../js/core/rng.js';
-import { createBus } from '../js/core/events.js';
-import { createRound } from '../js/core/round.js';
-import { createHall, botPlayers, attachBots } from '../js/core/bots.js';
+import { createWallet } from '../js/core/wallet.js';
+import { DEFAULT_ROOMS, normalizeRoom } from '../js/core/rooms.js';
+import { createRoomSession } from '../js/core/room-session.js';
 import { findWinningCard } from '../js/core/prizes.js';
 import { BOT_NAMES, AVATAR_COLORS } from '../js/data/bot-names.js';
 
-const N = Number(process.argv[2]) || 1000;
+const N = Number(process.argv[2]) || 500;
 const CARDS = Number(process.argv[3]) || 4;
 const REACT = Number(process.argv[4]) || 1500;
+const ROOM = DEFAULT_ROOMS.find((r) => r.id === (process.argv[5] || 'classic')) || DEFAULT_ROOMS[1];
+const HUMAN_MISS = Number(process.argv[6] ?? 0);
 if (process.env.MISS) CONFIG.bots.missChance = Number(process.env.MISS);
 
 function fakeTimer() {
@@ -21,8 +25,8 @@ function fakeTimer() {
     now: () => t,
     setTimeout(fn, ms) { q.set(++id, { at: t + ms, fn }); return id; },
     clearTimeout(i) { q.delete(i); },
-    runAll() {
-      for (;;) {
+    runUntil(cond) {
+      while (!cond()) {
         let next = null, nid = null;
         for (const [i, e] of q) if (!next || e.at < next.at) { next = e; nid = i; }
         if (!next) return;
@@ -33,42 +37,48 @@ function fakeTimer() {
 }
 
 const wins = Object.fromEntries(CONFIG.stages.map((s) => [s.id, 0]));
-let hallSum = 0, sharedSum = 0, stagesSum = 0, balls = 0;
+let spent = 0, won = 0, bankSum = 0, sharedSum = 0, stagesSum = 0, roundsWithPrize = 0;
 
 for (let k = 0; k < N; k++) {
   const timer = fakeTimer();
-  const bus = createBus();
-  const rng = createRng(1000 + k);
-  const hall = createHall({ rng, config: CONFIG, names: BOT_NAMES, colors: AVATAR_COLORS });
-  hallSum += hall.size;
-  const round = createRound({
-    config: CONFIG, rng, bus, timer,
-    players: [{ id: 'me', name: 'Вы', human: true, cardCount: CARDS }, ...botPlayers(hall, rng, CONFIG)],
+  const rng = createRng(5000 + k);
+  let saved = { balance: 1e9, lastDaily: 'x', stats: {} };
+  const wallet = createWallet({ load: () => saved, save: (s) => { saved = s; }, config: CONFIG });
+  const s = createRoomSession({
+    room: normalizeRoom(ROOM, CONFIG), config: CONFIG, rng, wallet, timer,
+    names: BOT_NAMES, colors: AVATAR_COLORS,
   });
-  attachBots({ round, bus, rng, config: CONFIG });
-  const me = round.player('me');
-  const tryClaim = () => {
-    if (findWinningCard(me.cards, round.stage) >= 0) round.at(REACT, () => round.claim('me'));
-  };
-  bus.on('ball', ({ number }) => {
-    round.at(REACT, () => {
-      me.cards.forEach((st, ci) => { const i = st.index.get(number); if (i !== undefined) round.mark('me', ci, i); });
-      tryClaim();
+  s.setMyCards(CARDS);
+  s.bus.on('round', ({ round, roundBus, pool, paid }) => {
+    spent += paid; bankSum += pool.net;
+    const me = round.player('me');
+    const tryClaim = () => {
+      if (findWinningCard(me.cards, round.stage) >= 0) round.at(REACT, () => round.claim('me'));
+    };
+    roundBus.on('ball', ({ number }) => {
+      if (rng.next() < HUMAN_MISS) return;
+      round.at(REACT, () => {
+        me.cards.forEach((st, ci) => { const i = st.index.get(number); if (i !== undefined) round.mark('me', ci, i); });
+        tryClaim();
+      });
     });
+    roundBus.on('stage-change', tryClaim);
   });
-  bus.on('stage-change', tryClaim);
-  bus.on('stage-won', ({ stage, winners }) => {
+  s.bus.on('payout', (p) => {
     stagesSum++;
-    if (winners.length > 1) sharedSum++;
-    if (winners.some((w) => w.playerId === 'me')) wins[stage.id]++;
+    if (p.winners.length > 1) sharedSum++;
+    if (p.mine) { wins[p.stage.id]++; won += p.each; }
   });
-  round.start();
-  timer.runAll();
-  balls += round.drum.history.length;
+  s.bus.on('results', (r) => { if (r.myWon > 0) roundsWithPrize++; });
+  s.open();
+  s.startNow();
+  timer.runUntil(() => s.state === 'results');
+  s.stop();
 }
 
-const pct = (x) => `${((x / N) * 100).toFixed(1)}%`;
-console.log(`Раундов: ${N}, карточек у игрока: ${CARDS}, реакция ${REACT} мс`);
-console.log(`Ботов в зале в среднем: ${(hallSum / N).toFixed(1)}, шаров за раунд: ${(balls / N).toFixed(1)}`);
-console.log(`Призы с делёжкой: ${((sharedSum / stagesSum) * 100).toFixed(1)}%`);
+const pct = (x, of = N) => `${((x / of) * 100).toFixed(1)}%`;
+console.log(`Комната «${ROOM.name}»: ${ROOM.players} мест, билет ${ROOM.ticketPrice}. Раундов ${N}, карточек ${CARDS}, реакция ${REACT} мс, пропуск игрока ${HUMAN_MISS}, ботов ${CONFIG.bots.missChance}`);
+console.log(`Банк после комиссии в среднем: ${Math.round(bankSum / N)}; делёжка: ${pct(sharedSum, stagesSum)} призов`);
 for (const s of CONFIG.stages) console.log(`  ${s.name}: игрок взял в ${pct(wins[s.id])} раундов`);
+console.log(`Раундов с призом: ${pct(roundsWithPrize)}`);
+console.log(`Окупаемость: потрачено ${spent}, выиграно ${won} → возврат ${pct(won, spent)} ставки`);

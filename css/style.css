@@ -334,3 +334,92 @@ body {
 #game.compact .board .lt { font-size: 10px; }
 #game.compact { padding-top: 6px; }
 #game.tight .board { display: none; }
+
+/* ---------- Монетки, верхняя строка ---------- */
+.topbar { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.topbar .help-q { position: static; margin-left: auto; flex: 0 0 auto; }
+.coins {
+  display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 6px; border-radius: 999px;
+  background: var(--bg2); border: 1px solid var(--panel-edge); font: 800 16px/1 system-ui; color: var(--cream);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.coins::before {
+  content: ""; width: 20px; height: 20px; border-radius: 50%; flex: 0 0 auto;
+  background: radial-gradient(circle at 35% 30%, #fff3c4 0 15%, #f0bd62 16% 55%, #b9812c 56%);
+  box-shadow: inset 0 0 0 2px #8a5c1c;
+}
+.coins.pop { animation: coinPop .5s ease-out; }
+@keyframes coinPop { 40% { transform: scale(1.18); background: #6b4a1c; } }
+.btn-back {
+  background: none; border: 1px solid var(--panel-edge); color: var(--cream); border-radius: 999px;
+  font: 700 14px/1 system-ui; padding: 0 14px; height: 44px; cursor: pointer; white-space: nowrap;
+}
+#rooms .topbar .coins { margin-right: auto; }
+#rooms { display: flex; flex-direction: column; gap: 12px; }
+#lobby { padding-top: 10px; }
+.section-title { margin: 4px 0 0; font-size: 18px; color: var(--gold); }
+.center { text-align: center; }
+
+/* ---------- Список комнат ---------- */
+.room-list { display: flex; flex-direction: column; gap: 10px; }
+.room {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center;
+  background: linear-gradient(180deg, var(--panel), var(--bg2)); border: 1px solid var(--panel-edge);
+  border-radius: var(--radius); padding: 12px 14px; cursor: pointer; text-align: left; color: var(--cream);
+  font: inherit; width: 100%; min-height: 64px; box-shadow: 0 4px 12px rgba(0,0,0,.3);
+}
+.room:active { transform: translateY(1px); }
+.room .r-name { font: 800 17px/1.2 system-ui; color: var(--cream); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room .r-name .own { font-size: 11px; color: var(--gold); border: 1px solid var(--gold-dark); border-radius: 6px; padding: 1px 5px; margin-left: 6px; vertical-align: 2px; }
+.room .r-meta { grid-column: 1; font-size: 13px; color: #c9b08c; }
+.room .r-bank { grid-row: 1 / span 2; grid-column: 2; text-align: right; }
+.room .r-bank b { display: block; font: 900 18px/1.1 system-ui; color: var(--gold); font-variant-numeric: tabular-nums; }
+.room .r-bank small { font-size: 11px; color: #c9b08c; }
+.room.poor { opacity: .55; }
+.room-del {
+  background: none; border: 0; color: #c9b08c; font-size: 13px; padding: 6px 2px 0; cursor: pointer; text-decoration: underline; justify-self: start;
+}
+.btn-ghost {
+  height: 54px; border-radius: 14px; border: 2px dashed var(--gold-dark); background: transparent;
+  color: var(--gold); font: 800 17px/1 system-ui; cursor: pointer;
+}
+
+/* ---------- Лобби: инфо комнаты и банк ---------- */
+.room-info { margin: -4px 0 10px; font-size: 13px; color: #c9b08c; }
+.bank-est { font-size: 13px; font-weight: 600; color: #c9b08c; margin-left: 6px; }
+.ladder-info li span { color: var(--gold); font-weight: 800; float: right; font-variant-numeric: tabular-nums; }
+.ladder-info ol { padding-right: 2px; }
+.count-picker button:disabled { opacity: .4; cursor: not-allowed; }
+.hint.bad { color: #ff9a85; }
+
+/* ---------- Создать комнату ---------- */
+#create.overlay { display: block; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); }
+#create.hidden { display: none; }
+.sheet-box { width: 100%; max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 700; color: #d9c29f; }
+.field b { color: var(--gold); }
+.field input[type=text] {
+  height: 46px; border-radius: 10px; border: 1px solid var(--panel-edge); background: var(--paper); color: var(--ink);
+  font: 600 16px/1 system-ui; padding: 0 12px;
+}
+.field input[type=text]:focus, .chips button:focus-visible, .room:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.field input[type=range] { width: 100%; height: 32px; accent-color: var(--gold); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button {
+  min-width: 52px; height: 44px; padding: 0 12px; border-radius: 10px; border: 2px solid var(--panel-edge);
+  background: var(--paper); color: var(--ink); font: 800 15px/1 system-ui; cursor: pointer;
+}
+.chips button[aria-checked="true"] { border-color: var(--gold); background: #fff3d8; box-shadow: 0 0 0 3px rgba(227,169,75,.4); }
+
+/* ---------- Игра: банк и суммы призов ---------- */
+.bank-chip { font: 800 12px/1 system-ui; color: var(--gold); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.step { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.step small { font-size: 10px; font-weight: 800; opacity: .85; font-variant-numeric: tabular-nums; }
+#game.compact .step small { font-size: 9px; }
+
+/* ---------- Итоги с монетами ---------- */
+.results-sub { margin: 0; font-size: 15px; color: var(--cream); }
+.results-sub b { color: var(--gold); font-size: 20px; }
+#resultsList li .amt { color: var(--gold); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#resultsList li { align-items: center; gap: 8px; }
+#resultsList li .who { flex: 1; min-width: 0; }

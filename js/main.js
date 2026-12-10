@@ -1,30 +1,31 @@
-// Запуск: связывает логику (core) и экран (ui) через события.
+// Запуск: связывает логику (core) и экраны (ui).
+// Экраны: Комнаты → Лобби комнаты → Игра → Итоги → Лобби …
+// Вся игровая логика комнаты — в core/room-session.js (потом переедет на сервер).
 import { CONFIG } from './config.js';
 import { createRng } from './core/rng.js';
-import { createBus } from './core/events.js';
-import { createRound } from './core/round.js';
-import { createHall, botPlayers, attachBots } from './core/bots.js';
+import { createWallet } from './core/wallet.js';
+import { DEFAULT_ROOMS, normalizeRoom } from './core/rooms.js';
+import { createRoomSession } from './core/room-session.js';
 import { BOT_NAMES, AVATAR_COLORS } from './data/bot-names.js';
-import { $, el } from './ui/dom.js';
-import { createBoardView } from './ui/board.js';
-import { createCardsView } from './ui/cards-view.js';
+import { $ } from './ui/dom.js';
 import { createBanner } from './ui/banner.js';
 import { createToast } from './ui/toast.js';
-import { createLobby } from './ui/lobby.js';
+import { createLobbyView } from './ui/lobby.js';
 import { createHallView } from './ui/hall.js';
-import { avatarEl, ME_AVATAR, namesList } from './ui/avatar.js';
-import { showResults } from './ui/results.js';
+import { ME_AVATAR } from './ui/avatar.js';
+import { renderRooms, createRoomForm, fmt } from './ui/rooms-view.js';
+import { createGameScreen } from './ui/game-screen.js';
 
 const ME = 'me';
 
-// Параметры для проверки: ?seed=123 — повторяемый раунд, ?speed=4 — шары ещё быстрее,
-// ?lobby=5 — таймер лобби в секундах.
+// Параметры для проверки: ?seed=123 — повторяемая игра, ?speed=4 — шары ещё быстрее,
+// ?lobby=5 — таймер лобби в секундах, ?coins=1000 — выставить баланс.
 const params = new URLSearchParams(location.search);
 const speedUp = Math.max(1, Number(params.get('speed')) || 1);
 const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
-const config = { ...CONFIG, lobbyMs: params.has('lobby') ? Number(params.get('lobby')) * 1000 : CONFIG.lobbyMs };
+const config = CONFIG;
 
-// Сохранение настроек в браузере (может быть недоступно — тогда просто без него).
+// Сохранение в браузере (может быть недоступно — тогда просто без него).
 const store = {
   get(key, def) {
     try { const v = localStorage.getItem(`bingo75.${key}`); return v === null ? def : JSON.parse(v); }
@@ -33,75 +34,167 @@ const store = {
   set(key, v) { try { localStorage.setItem(`bingo75.${key}`, JSON.stringify(v)); } catch { /* нет хранилища */ } },
 };
 
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+// ---------- Кошелёк ----------
+const wallet = createWallet({ load: () => store.get('wallet', null), save: (s) => store.set('wallet', s), config });
+if (params.has('coins')) {
+  const s = store.get('wallet', null) || { balance: 0, lastDaily: today(), stats: {} };
+  store.set('wallet', { ...s, balance: Number(params.get('coins')) });
+  location.replace(location.pathname + location.search.replace(/[?&]coins=\d+/, '').replace(/^&/, '?'));
+}
+
+function updateCoins(pop = false) {
+  for (const id of ['coinsRooms', 'coinsLobby']) {
+    const c = $(id);
+    c.textContent = fmt(wallet.balance);
+    if (pop) { c.classList.remove('pop'); void c.offsetWidth; c.classList.add('pop'); }
+  }
+}
+
 const banner = createBanner({ root: $('banner'), titleEl: $('bannerTitle'), textEl: $('bannerText') });
 const toast = createToast($('toast'));
 
-const lobby = createLobby({
-  pickerEl: $('cardCount'),
-  speedEl: $('speedPick'),
-  ladderEl: $('lobbyLadder'),
-  config,
-  initial: store.get('cards', config.defaultCards),
-  initialSpeed: store.get('speed', config.defaultSpeed),
-  onChange: (n) => store.set('cards', n),
-  onSpeed: (id) => store.set('speed', id),
-});
+// ---------- Экраны ----------
+const SCREENS = ['rooms', 'lobby', 'game'];
+function showScreen(name) {
+  SCREENS.forEach((s) => $(s).classList.toggle('hidden', s !== name));
+  $('results').classList.add('hidden');
+  banner.hide();
+  toast.hide();
+  window.scrollTo(0, 0);
+}
 
-// ---------- Зал и лобби ----------
-const hallRng = createRng(seed === undefined ? undefined : seed + 7);
-const hall = createHall({ rng: hallRng, config, names: BOT_NAMES, colors: AVATAR_COLORS });
+// ---------- Комнаты ----------
+let ownRooms = (store.get('rooms', []) || []).map((r) => normalizeRoom({ ...r, own: true }, config));
+const allRooms = () => [...ownRooms, ...DEFAULT_ROOMS.map((r) => normalizeRoom(r, config))];
+
+function showRooms() {
+  session?.stop();
+  session = null;
+  game?.destroy();
+  game = null;
+  stopLobbyTick();
+  showScreen('rooms');
+  updateCoins();
+  renderRooms({
+    listEl: $('roomList'), rooms: allRooms(), config, balance: wallet.balance,
+    onEnter: enterRoom,
+    onDelete: (r) => {
+      ownRooms = ownRooms.filter((x) => x.id !== r.id);
+      store.set('rooms', ownRooms);
+      showRooms();
+    },
+  });
+  const st = wallet.stats;
+  $('statsLine').textContent = st.rounds
+    ? `Сыграно раундов: ${st.rounds} · призов: ${st.prizes} · лучший приз: ${fmt(st.best)}`
+    : 'Новичку — 500 монет, каждый день +100.';
+}
+
+const roomForm = createRoomForm({
+  root: $('create'), form: $('createForm'), config,
+  els: {
+    name: $('fName'), players: $('fPlayers'), playersOut: $('fPlayersOut'),
+    price: $('fPrice'), speed: $('fSpeed'), lobby: $('fLobby'), maxCards: $('fMaxCards'),
+    estimate: $('fEstimate'), close: $('createX'),
+  },
+  onCreate: (room) => {
+    ownRooms = [room, ...ownRooms].slice(0, config.rooms.maxOwnRooms);
+    store.set('rooms', ownRooms);
+    roomForm.close();
+    enterRoom(room);
+  },
+  onClose: () => roomForm.close(),
+});
+$('createBtn').addEventListener('click', () => roomForm.open());
+
+// ---------- Лобби комнаты ----------
+let session = null;
+let game = null;
+let lobbyTick = null;
+
 const hallView = createHallView({
   avatarsEl: $('hallAvatars'), countEl: $('hallCount'), feedEl: $('hallFeed'),
   timerEl: $('lobbyTimer'), barEl: $('timerBar'),
 });
+const lobbyView = createLobbyView({
+  els: {
+    title: $('roomTitle'), info: $('roomInfo'), picker: $('cardCount'), hint: $('cardHint'),
+    bank: $('bankEstimate'), ladder: $('lobbyLadder'),
+  },
+  config,
+  onPick: (n) => {
+    store.set('cards', n);
+    session?.setMyCards(n);
+  },
+});
 
-let lobbyTick = null;
-let churnTick = null;
-let lobbyEndsAt = 0;
-
-function enterLobby(first = false) {
-  round?.stop();
-  if (!first) hall.reshuffle();
-  $('results').classList.add('hidden');
-  $('game').classList.add('hidden');
-  $('lobby').classList.remove('hidden');
-  banner.hide();
-  toast.hide();
-  window.scrollTo(0, 0);
-  hallView.clearFeed();
-  hallView.render(hall);
-  lobbyEndsAt = Date.now() + config.lobbyMs;
-  tickLobby();
-  clearInterval(churnTick);
-  churnTick = setInterval(() => {
-    const ev = hall.churn();
-    if (ev) { hallView.render(hall, ev.joined?.id); hallView.feed(ev); }
-  }, config.hall.lobbyChurnMs);
-}
-
+function stopLobbyTick() { clearTimeout(lobbyTick); lobbyTick = null; }
 function tickLobby() {
-  clearTimeout(lobbyTick);
-  const left = lobbyEndsAt - Date.now();
-  hallView.timer(left, config.lobbyMs);
-  if (left <= 0) { leaveLobbyAndPlay(); return; }
+  stopLobbyTick();
+  if (!session || (session.state !== 'lobby' && session.state !== 'lobby-paused')) return;
+  if (session.state === 'lobby') hallView.timer(session.lobbyEndsAt - Date.now(), session.config.lobbyMs);
   lobbyTick = setTimeout(tickLobby, 200);
 }
 
-function leaveLobbyAndPlay() {
-  clearTimeout(lobbyTick);
-  clearInterval(churnTick);
-  startRound(lobby.value, lobby.speed);
+function enterRoom(room) {
+  session?.stop();
+  game?.destroy();
+  game = null;
+  const lobbyOverride = params.has('lobby') ? { lobbySec: Number(params.get('lobby')) } : {};
+  session = createRoomSession({
+    room: { ...room, ...lobbyOverride },
+    config,
+    rng: createRng(seed),
+    wallet,
+    names: BOT_NAMES,
+    colors: AVATAR_COLORS,
+    me: { id: ME, name: 'Вы', avatar: ME_AVATAR },
+    autoClaim: store.get('autoClaim', config.autoClaimDefault),
+    speedUp,
+  });
+  const s = session;
+  const lobbyState = () => ({ room: s.room, myCards: s.myCards, balance: wallet.balance });
+
+  s.bus.on('lobby', () => {
+    game?.destroy();
+    game = null;
+    showScreen('lobby');
+    updateCoins();
+    hallView.clearFeed();
+    hallView.render(s.hall);
+    lobbyView.render(lobbyState());
+    tickLobby();
+  });
+  s.bus.on('hall', ({ hall, event }) => { hallView.render(hall, event.joined?.id); hallView.feed(event); });
+  s.bus.on('my-cards', () => lobbyView.update(lobbyState()));
+  s.bus.on('need-coins', ({ price }) => {
+    banner.show('Не хватает монет', `Карточка здесь стоит ${fmt(price)}. Выберите комнату дешевле или загляните завтра за бонусом.`, 'bad', 3500);
+  });
+  s.bus.on('round', ({ round, roundBus, pool }) => {
+    stopLobbyTick();
+    updateCoins();
+    showScreen('game');
+    game = createGameScreen({ session: s, round, roundBus, pool, banner, toast, store, onCoins: updateCoins, meId: ME });
+    game.show();
+  });
+
+  s.setMyCards(store.get('cards', config.defaultCards));
+  s.open();
 }
 
-$('playBtn').addEventListener('click', leaveLobbyAndPlay);
+$('playBtn').addEventListener('click', () => session?.startNow());
+$('backBtn').addEventListener('click', showRooms);
+$('againBtn').addEventListener('click', () => session?.backToLobby());
 
-// «Как играть»: пока открыто, таймер лобби стоит. В первый раз открывается само.
-let helpPausedLeft = null;
+// ---------- «Как играть» ----------
+// Пока открыто, таймер лобби стоит. В первый раз открывается само.
 function openHelp() {
-  if (!$('lobby').classList.contains('hidden')) {
-    helpPausedLeft = Math.max(0, lobbyEndsAt - Date.now());
-    clearTimeout(lobbyTick);
-  }
+  session?.pauseLobby();
   $('help').classList.remove('hidden');
   $('help').scrollTop = 0;
   window.scrollTo(0, 0);
@@ -109,184 +202,26 @@ function openHelp() {
 function closeHelp() {
   $('help').classList.add('hidden');
   store.set('helpSeen', true);
-  if (helpPausedLeft !== null) {
-    lobbyEndsAt = Date.now() + Math.max(helpPausedLeft, 5000);
-    helpPausedLeft = null;
-    tickLobby();
-  }
+  session?.resumeLobby();
 }
-$('helpBtn').addEventListener('click', openHelp);
+document.querySelectorAll('[data-help]').forEach((b) => b.addEventListener('click', openHelp));
 $('helpClose').addEventListener('click', closeHelp);
 $('helpX').addEventListener('click', closeHelp);
-// Нажатие мимо окна тоже закрывает.
 $('help').addEventListener('click', (e) => { if (e.target === $('help')) closeHelp(); });
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('help').classList.contains('hidden')) closeHelp(); });
-$('againBtn').addEventListener('click', () => enterLobby());
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!$('help').classList.contains('hidden')) closeHelp();
+  else if (!$('create').classList.contains('hidden')) roomForm.close();
+});
 
-// ---------- Раунд ----------
-let round = null;
-let lockTimer = null;
-
-function startRound(cardCount, speed) {
-  // Настройки этого раунда: скорость из лобби.
-  const rc = { ...config, ballIntervalMs: speed.ballIntervalMs / speedUp };
-  round?.stop();
-  banner.hide();
-  toast.hide();
-  $('lobby').classList.add('hidden');
-  $('results').classList.add('hidden');
-  $('game').classList.remove('hidden');
-  window.scrollTo(0, 0);
-
-  const bus = createBus();
-  const rng = createRng(seed);
-  round = createRound({
-    config: rc,
-    rng,
-    bus,
-    players: [
-      { id: ME, name: 'Вы', human: true, cardCount, avatar: ME_AVATAR, autoClaim: store.get('autoClaim', rc.autoClaimDefault) },
-      ...botPlayers(hall, rng, rc),
-    ],
-  });
-  attachBots({ round, bus, rng, config: rc });
-  const me = round.player(ME);
-  const who = (w) => (w.playerId === ME ? 'Вы' : w.name);
-
-  const board = createBoardView({
-    boardEl: $('board'), curBallEl: $('curBall'), lastEl: $('lastBalls'), leftEl: $('ballsLeft'), config: rc,
-  });
-  const cards = createCardsView({
-    container: $('cards'),
-    player: me,
-    onTap: (ci, i) => round.mark(ME, ci, i),
-  });
-  $('hallChip').textContent = `в зале ${round.players.length}`;
-
-  // Лесенка призов вверху
-  const steps = rc.stages.map((s) => el('div', 'step', s.name));
-  $('ladder').replaceChildren(...steps);
-  const refreshLadder = () => steps.forEach((st, i) => {
-    st.classList.toggle('current', i === round.stageIndex && round.status !== 'ended');
-  });
-
-  // Авто-заявка
-  const auto = $('autoClaim');
-  auto.checked = me.autoClaim;
-  auto.onchange = () => { store.set('autoClaim', auto.checked); round.setAutoClaim(ME, auto.checked); };
-
-  // Кнопка «БИНГО!»
-  const btn = $('bingoBtn');
-  btn.onclick = () => round.claim(ME);
-  clearTimeout(lockTimer);
-  function refreshButton() {
-    clearTimeout(lockTimer);
-    const left = me.lockedUntil - Date.now();
-    btn.classList.toggle('hot', round.status === 'window' && !round.hasClaimed(ME) && left <= 0);
-    if (left > 0) {
-      btn.disabled = true;
-      btn.textContent = `Ошибка — ждите ${Math.ceil(left / 1000)} с`;
-      lockTimer = setTimeout(refreshButton, Math.min(250, left));
-      return;
-    }
-    const active = (round.status === 'playing' || round.status === 'window') && !round.hasClaimed(ME);
-    btn.disabled = !active;
-    btn.textContent = active ? 'БИНГО!' : '…';
-  }
-
-  bus.on('ball', (e) => board.onBall(e));
-
-  bus.on('cell-marked', ({ playerId, cardIndex, cellIndex }) => {
-    if (playerId !== ME) return;
-    cards.marked(cardIndex, cellIndex);
-    cards.updateRemaining(round.stage, cardIndex);
-  });
-
-  bus.on('mark-rejected', ({ playerId, cardIndex, cellIndex, reason }) => {
-    if (playerId === ME) cards.rejected(cardIndex, cellIndex, reason);
-  });
-
-  bus.on('claim-false', ({ playerId }) => {
-    if (playerId !== ME) return;
-    banner.show('Не бинго!', `«${round.stage.name}» ещё не собрана. Кнопка заблокирована на ${rc.falseClaimLockMs / 1000} с.`, 'bad', 1800);
-    refreshButton();
-  });
-
-  bus.on('stage-claimed', ({ playerId, name, avatar, cardIndex, stage, first }) => {
-    if (playerId === ME) {
-      cards.setWin(cardIndex, true);
-      toast.hide();
-      banner.show('БИНГО!', first ? stage.name : `${stage.name} — успели, делите приз`, '', rc.claimWindowMs, [avatarEl(ME_AVATAR)]);
-    } else if (first && !round.hasClaimed(ME)) {
-      toast.show([avatarEl(avatar, 'sm'), `${name}: БИНГО! Тоже собрали? Жмите — 3 с`], rc.claimWindowMs, 'hot');
-    }
-    refreshButton();
-  });
-
-  bus.on('stage-won', ({ stage, stageIndex, winners }) => {
-    const mine = winners.some((w) => w.playerId === ME);
-    steps[stageIndex].classList.add('done');
-    steps[stageIndex].classList.toggle('mine', mine);
-    toast.hide();
-    const names = namesList(winners.map(who));
-    const shared = winners.length > 1 ? ' — делят поровну' : '';
-    const avs = winners.slice(0, 5).map((w) => avatarEl(w.playerId === ME ? ME_AVATAR : w.avatar));
-    banner.show(mine ? 'Приз ваш!' : 'Приз забрали', `${stage.name}: ${names}${shared}`, mine ? '' : 'info', rc.stagePauseMs, avs);
-    refreshLadder();
-    refreshButton();
-  });
-
-  bus.on('stage-change', ({ stage }) => {
-    cards.clearWins();
-    cards.updateRemaining(stage);
-    refreshLadder();
-    refreshButton();
-    toast.show(`Разыгрывается: ${stage.name}`, 1600);
-  });
-
-  bus.on('drum-empty', ({ graceMs }) => {
-    toast.show(`Шары кончились — домажьте карточки, ${Math.round(graceMs / 1000)} с`, 3000);
-  });
-
-  bus.on('round-end', ({ reason, results }) => {
-    refreshLadder();
-    refreshButton();
-    setTimeout(() => showResults({
-      root: $('results'), listEl: $('resultsList'), subEl: $('resultsSub'), results, config: rc, myId: ME, reason,
-    }), 1200);
-  });
-
-  // Карточки под экран: если тесно — сначала сжимаем верх, потом клетки.
-  const game = $('game');
-  function fitScreen() {
-    const avail = () => {
-      const top = $('cards').getBoundingClientRect().top + window.scrollY;
-      const bottom = document.querySelector('.bottom').offsetHeight;
-      return window.innerHeight - top - bottom - 4;
-    };
-    game.classList.remove('compact', 'tight');
-    let f = cards.fit(avail());
-    if (f.heightBound && f.cell < 46 && me.cards.length > 1) {
-      game.classList.add('compact');
-      f = cards.fit(avail());
-    }
-    if (f.heightBound && f.cell < 27) {
-      game.classList.add('tight'); // совсем мало места: прячем табло 75 чисел
-      f = cards.fit(avail());
-    }
-  }
-  window.onresize = fitScreen;
-  if (window.visualViewport) window.visualViewport.onresize = fitScreen;
-  fitScreen();
-
-  round.start();
-  cards.updateRemaining(round.stage);
-  refreshLadder();
-  refreshButton();
+// ---------- Старт ----------
+showRooms();
+const bonus = wallet.claimDaily(today());
+if (bonus) {
+  updateCoins(true);
+  banner.show(`+${fmt(bonus)}`, 'Ежедневный бонус', '', 2500);
 }
-
-enterLobby(true);
 if (!store.get('helpSeen', false)) openHelp();
 
 // Для проверки из консоли.
-window.__bingo = { get round() { return round; }, hall, config };
+window.__bingo = { get session() { return session; }, get round() { return session?.round; }, wallet, config };

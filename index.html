@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#2b1b10">
 <title>Бинго 75</title>
-<meta name="claude:search" content="Игра бинго на 75 шаров для телефона. Игрок выбирает от одной до четырёх карточек 5×5, барабан выбрасывает шары, числа замазываются маркером, а кнопка «БИНГО!» забирает призы лесенкой: 1–4 линии и блэкаут. В зале вместе с игроком играют боты, лобби с таймером до старта. Тёплые коричневые тона, карточки как бумажные, красная клякса маркера.">
+<meta name="claude:search" content="Игра бинго на 75 шаров для телефона с игровыми монетами. Игрок выбирает комнату или создаёт свою (участники, цена карточки, скорость, таймер), покупает до четырёх карточек 5×5, замазывает выпавшие числа маркером и жмёт «БИНГО!» за призы лесенкой: 1–4 линии и блэкаут из общего банка. В комнатах играют боты. Тёплые коричневые тона, карточки как бумажные, красная клякса маркера.">
 
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22%3E%3Ccircle cx=%2250%22 cy=%2250%22 r=%2248%22 fill=%22%23e3a94b%22/%3E%3Ctext x=%2250%22 y=%2268%22 font-size=%2252%22 font-weight=%22900%22 text-anchor=%22middle%22 fill=%22%232b1608%22%3EB%3C/text%3E%3C/svg%3E">
 <link rel="stylesheet" href="css/style.css">
@@ -13,38 +13,72 @@
 <body>
 <main id="app">
 
-  <!-- Лобби: выбор карточек -->
-  <section id="lobby" class="screen">
-    <button id="helpBtn" class="help-q" type="button" aria-label="Как играть">?</button>
+  <!-- Комнаты (главный экран) -->
+  <section id="rooms" class="screen">
+    <div class="topbar">
+      <span id="coinsRooms" class="coins"></span>
+      <button class="help-q" data-help type="button" aria-label="Как играть">?</button>
+    </div>
     <div class="logo">
       <span class="logo-b">B</span><span class="logo-i">I</span><span class="logo-n">N</span><span class="logo-g">G</span><span class="logo-o">O</span>
     </div>
     <p class="logo-sub">75 шаров</p>
+    <h2 class="section-title">Комнаты</h2>
+    <div id="roomList" class="room-list"></div>
+    <button id="createBtn" class="btn-ghost" type="button">+ Создать комнату</button>
+    <p id="statsLine" class="hint center"></p>
+  </section>
+
+  <!-- Лобби комнаты -->
+  <section id="lobby" class="screen hidden">
+    <div class="topbar">
+      <button id="backBtn" class="btn-back" type="button">← Комнаты</button>
+      <span id="coinsLobby" class="coins"></span>
+      <button class="help-q" data-help type="button" aria-label="Как играть">?</button>
+    </div>
     <div class="panel hall">
       <div class="hall-top">
-        <h2>Зал</h2>
+        <h2 id="roomTitle">Зал</h2>
         <div class="timer"><span id="lobbyTimer">0:20</span><small>до старта</small></div>
       </div>
       <div class="timer-bar"><div id="timerBar"></div></div>
+      <p id="roomInfo" class="room-info"></p>
       <div id="hallAvatars" class="avatars"></div>
       <div class="hall-foot"><span id="hallCount"></span><span id="hallFeed" class="feed"></span></div>
     </div>
     <div class="panel">
       <h2>Сколько карточек?</h2>
       <div id="cardCount" class="count-picker" role="radiogroup"></div>
-      <p class="hint">Больше карточек — больше шансов.</p>
-    </div>
-    <div class="panel">
-      <h2>Скорость шаров</h2>
-      <div id="speedPick" class="speed-picker" role="radiogroup"></div>
-      <p class="hint">Проспал число — успей замазать, пока не вышло ещё 5 шаров.</p>
+      <p id="cardHint" class="hint">Больше карточек — больше шансов.</p>
     </div>
     <button id="playBtn" class="btn-main">Начать сейчас</button>
     <div class="panel ladder-info">
-      <h2>Призы</h2>
+      <h2>Призы <small id="bankEstimate" class="bank-est"></small></h2>
       <ol id="lobbyLadder"></ol>
-      <p class="hint">Линии считаются на каждой карточке отдельно.</p>
+      <p class="hint">Банк — все билеты зала, 10% сгорает. Линии считаются на каждой карточке отдельно.</p>
     </div>
+  </section>
+
+  <!-- Создать комнату -->
+  <section id="create" class="overlay sheet hidden" role="dialog" aria-labelledby="createTitle">
+    <form id="createForm" class="panel sheet-box" novalidate>
+      <div class="help-head">
+        <h2 id="createTitle">Новая комната</h2>
+        <button id="createX" class="help-x" type="button" aria-label="Закрыть">×</button>
+      </div>
+      <label class="field">Название
+        <input id="fName" name="name" type="text" maxlength="24" placeholder="Моя комната" autocomplete="off">
+      </label>
+      <div class="field">Участников: <b id="fPlayersOut">20</b>
+        <input id="fPlayers" name="players" type="range" step="1">
+      </div>
+      <div class="field">Цена карточки<div id="fPrice" class="chips" role="radiogroup"></div></div>
+      <div class="field">Скорость шаров<div id="fSpeed" class="chips" role="radiogroup"></div></div>
+      <div class="field">Таймер лобби<div id="fLobby" class="chips" role="radiogroup"></div></div>
+      <div class="field">Карточек на игрока, до<div id="fMaxCards" class="chips" role="radiogroup"></div></div>
+      <p id="fEstimate" class="hint"></p>
+      <button class="btn-main" type="submit">Создать и войти</button>
+    </form>
   </section>
 
   <!-- Игра -->
@@ -55,7 +89,7 @@
     <section class="balls">
       <div id="curBall" class="ball big empty"><span>—</span></div>
       <div id="lastBalls" class="last"></div>
-      <div class="balls-info"><div id="ballsLeft" class="balls-left"></div><div id="hallChip" class="hall-chip"></div></div>
+      <div class="balls-info"><div id="bankChip" class="bank-chip"></div><div id="ballsLeft" class="balls-left"></div><div id="hallChip" class="hall-chip"></div></div>
     </section>
     <section id="board" class="board"></section>
     <section id="cards" class="cards"></section>
@@ -83,13 +117,14 @@
         <button id="helpX" class="help-x" type="button" aria-label="Закрыть">×</button>
       </div>
       <ol class="help-list">
-        <li><b>Раунд — одна партия.</b> Перед стартом 20 секунд: выберите 1–4 карточки и скорость шаров.</li>
-        <li><b>Шары выпадают по одному.</b> Есть число на карточке — нажмите на него, оно замажется. Ещё не выпавшее замазать нельзя.</li>
+        <li><b>Выберите комнату</b> или создайте свою: сколько игроков, цена карточки, скорость шаров, таймер.</li>
+        <li><b>Каждая карточка — билет.</b> Все в зале платят за свои карточки, это банк. 10% сгорает, остальное — призы. Монеты только игровые: новичку 500, каждый день +100.</li>
+        <li><b>Раунд — одна партия.</b> Пока идёт таймер лобби, выберите 1–4 карточки. Монеты спишутся при старте.</li>
+        <li><b>Шары выпадают по одному.</b> Есть число на карточке — нажмите, оно замажется. Ещё не выпавшее замазать нельзя.</li>
         <li><b>Проспали число?</b> Его можно замазать, пока не вышло ещё 5 шаров. Потом оно сгорает. Шары вверху — как раз те, что ещё можно замазать.</li>
-        <li><b>Призы разыгрываются по очереди:</b> 1 линия → 2 линии → 3 → 4 → блэкаут (вся карточка). Линия — ряд, столбец или диагональ. FREE в центре уже закрыта.</li>
-        <li><b>Линии считаются на каждой карточке отдельно.</b> Надпись «ещё N» над карточкой — сколько клеток осталось до текущего приза.</li>
+        <li><b>Призы по очереди:</b> 1 линия (3% банка) → 2 линии (5%) → 3 (7%) → 4 (10%) → блэкаут, вся карточка (75%). Линия — ряд, столбец или диагональ, FREE уже закрыта. Линии считаются на каждой карточке отдельно; «ещё N» — сколько клеток до приза.</li>
         <li><b>Собрали — жмите «БИНГО!».</b> Ошибётесь — кнопка заблокируется на 5 с. Кто успел за 3 с после первого, делит приз. «Авто» — «БИНГО!» нажмётся само.</li>
-        <li><b>Блэкаут забрали — раунд окончен.</b> Итоги, и в зале начинается новый раунд.</li>
+        <li><b>Блэкаут забрали — раунд окончен.</b> Итоги, выигрыш на баланс, и в зале начинается новый раунд.</li>
       </ol>
       <button id="helpClose" class="btn-main" type="button">Понятно</button>
     </div>
@@ -99,7 +134,7 @@
   <section id="results" class="overlay hidden">
     <div class="panel results-box">
       <h2>Итоги раунда</h2>
-      <p id="resultsSub" class="hint"></p>
+      <p id="resultsSub" class="results-sub"></p>
       <ul id="resultsList"></ul>
       <button id="againBtn" class="btn-main">В зал</button>
     </div>

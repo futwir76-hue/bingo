@@ -2,6 +2,14 @@
 import { LETTERS, letterFor } from '../core/cards.js';
 import { el } from './dom.js';
 
+// 1 шар, 2 шара, 5 шаров
+export function plural(n, one, few, many) {
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+  return many;
+}
+
 export function createBoardView({ boardEl, curBallEl, lastEl, leftEl, config }) {
   const cells = new Map();
   let latest = null;
@@ -42,7 +50,7 @@ export function createBoardView({ boardEl, curBallEl, lastEl, leftEl, config }) 
     lastEl.replaceChildren(
       ...history.slice(-1 - config.lastBallsShown, -1).reverse().map(smallBall),
     );
-    leftEl.innerHTML = `${75 - history.length}<br>шаров`;
+    leftEl.innerHTML = `${75 - history.length}<br>${plural(75 - history.length, 'шар', 'шара', 'шаров')}`;
   }
 
   return { onBall };
