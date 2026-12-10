@@ -94,6 +94,27 @@ function leaveLobbyAndPlay() {
 }
 
 $('playBtn').addEventListener('click', leaveLobbyAndPlay);
+
+// «Как играть»: пока открыто, таймер лобби стоит. В первый раз открывается само.
+let helpPausedLeft = null;
+function openHelp() {
+  if (!$('lobby').classList.contains('hidden')) {
+    helpPausedLeft = Math.max(0, lobbyEndsAt - Date.now());
+    clearTimeout(lobbyTick);
+  }
+  $('help').classList.remove('hidden');
+}
+function closeHelp() {
+  $('help').classList.add('hidden');
+  store.set('helpSeen', true);
+  if (helpPausedLeft !== null) {
+    lobbyEndsAt = Date.now() + Math.max(helpPausedLeft, 5000);
+    helpPausedLeft = null;
+    tickLobby();
+  }
+}
+$('helpBtn').addEventListener('click', openHelp);
+$('helpClose').addEventListener('click', closeHelp);
 $('againBtn').addEventListener('click', () => enterLobby());
 
 // ---------- Раунд ----------
@@ -236,6 +257,7 @@ function startRound(cardCount, speed) {
 }
 
 enterLobby(true);
+if (!store.get('helpSeen', false)) openHelp();
 
 // Для проверки из консоли.
 window.__bingo = { get round() { return round; }, hall, config };

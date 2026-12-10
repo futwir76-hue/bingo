@@ -19,6 +19,7 @@
       <span class="logo-b">B</span><span class="logo-i">I</span><span class="logo-n">N</span><span class="logo-g">G</span><span class="logo-o">O</span>
     </div>
     <p class="logo-sub">75 шаров</p>
+    <button id="helpBtn" class="help-link" type="button">Как играть?</button>
     <div class="panel hall">
       <div class="hall-top">
         <h2>Зал</h2>
@@ -73,6 +74,23 @@
 
   <!-- Баннер -->
   <div id="banner" class="banner hidden"><div class="banner-box"><div id="bannerTitle" class="banner-title"></div><div id="bannerText" class="banner-text"></div></div></div>
+
+  <!-- Как играть -->
+  <section id="help" class="overlay hidden" role="dialog" aria-labelledby="helpTitle">
+    <div class="panel help-box">
+      <h2 id="helpTitle">Как играть</h2>
+      <ol class="help-list">
+        <li><b>Раунд — одна партия.</b> Перед стартом 20 секунд: выберите 1–4 карточки и скорость шаров.</li>
+        <li><b>Шары выпадают по одному.</b> Есть число на карточке — нажмите на него, оно замажется. Ещё не выпавшее замазать нельзя.</li>
+        <li><b>Проспали число?</b> Его можно замазать, пока не вышло ещё 5 шаров. Потом оно сгорает. Шары вверху — как раз те, что ещё можно замазать.</li>
+        <li><b>Призы разыгрываются по очереди:</b> 1 линия → 2 линии → 3 → 4 → блэкаут (вся карточка). Линия — ряд, столбец или диагональ. FREE в центре уже закрыта.</li>
+        <li><b>Линии считаются на каждой карточке отдельно.</b> Надпись «ещё N» над карточкой — сколько клеток осталось до текущего приза.</li>
+        <li><b>Собрали — жмите «БИНГО!».</b> Ошибётесь — кнопка заблокируется на 5 с. Кто успел за 3 с после первого, делит приз. «Авто» — «БИНГО!» нажмётся само.</li>
+        <li><b>Блэкаут забрали — раунд окончен.</b> Итоги, и в зале начинается новый раунд.</li>
+      </ol>
+      <button id="helpClose" class="btn-main" type="button">Понятно</button>
+    </div>
+  </section>
 
   <!-- Итог раунда -->
   <section id="results" class="overlay hidden">
