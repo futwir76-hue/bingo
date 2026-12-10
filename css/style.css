@@ -423,3 +423,4 @@ body {
 #resultsList li .amt { color: var(--gold); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #resultsList li { align-items: center; gap: 8px; }
 #resultsList li .who { flex: 1; min-width: 0; }
+.version { margin: 0; font-size: 12px; color: #8a6e52; }

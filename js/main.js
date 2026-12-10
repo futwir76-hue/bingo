@@ -2,6 +2,7 @@
 // Экраны: Комнаты → Лобби комнаты → Игра → Итоги → Лобби …
 // Вся игровая логика комнаты — в core/room-session.js (потом переедет на сервер).
 import { CONFIG } from './config.js';
+import { VERSION } from './version.js';
 import { createRng } from './core/rng.js';
 import { createWallet } from './core/wallet.js';
 import { DEFAULT_ROOMS, normalizeRoom } from './core/rooms.js';
@@ -215,6 +216,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ---------- Старт ----------
+$('versionLine').textContent = `версия ${VERSION}`;
 showRooms();
 const bonus = wallet.claimDaily(today());
 if (bonus) {
