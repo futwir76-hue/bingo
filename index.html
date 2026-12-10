@@ -15,11 +15,11 @@
 
   <!-- Лобби: выбор карточек -->
   <section id="lobby" class="screen">
+    <button id="helpBtn" class="help-q" type="button" aria-label="Как играть">?</button>
     <div class="logo">
       <span class="logo-b">B</span><span class="logo-i">I</span><span class="logo-n">N</span><span class="logo-g">G</span><span class="logo-o">O</span>
     </div>
     <p class="logo-sub">75 шаров</p>
-    <button id="helpBtn" class="help-link" type="button">Как играть?</button>
     <div class="panel hall">
       <div class="hall-top">
         <h2>Зал</h2>
@@ -78,7 +78,10 @@
   <!-- Как играть -->
   <section id="help" class="overlay hidden" role="dialog" aria-labelledby="helpTitle">
     <div class="panel help-box">
-      <h2 id="helpTitle">Как играть</h2>
+      <div class="help-head">
+        <h2 id="helpTitle">Как играть</h2>
+        <button id="helpX" class="help-x" type="button" aria-label="Закрыть">×</button>
+      </div>
       <ol class="help-list">
         <li><b>Раунд — одна партия.</b> Перед стартом 20 секунд: выберите 1–4 карточки и скорость шаров.</li>
         <li><b>Шары выпадают по одному.</b> Есть число на карточке — нажмите на него, оно замажется. Ещё не выпавшее замазать нельзя.</li>

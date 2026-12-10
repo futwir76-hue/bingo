@@ -103,6 +103,8 @@ function openHelp() {
     clearTimeout(lobbyTick);
   }
   $('help').classList.remove('hidden');
+  $('help').scrollTop = 0;
+  window.scrollTo(0, 0);
 }
 function closeHelp() {
   $('help').classList.add('hidden');
@@ -115,6 +117,10 @@ function closeHelp() {
 }
 $('helpBtn').addEventListener('click', openHelp);
 $('helpClose').addEventListener('click', closeHelp);
+$('helpX').addEventListener('click', closeHelp);
+// Нажатие мимо окна тоже закрывает.
+$('help').addEventListener('click', (e) => { if (e.target === $('help')) closeHelp(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('help').classList.contains('hidden')) closeHelp(); });
 $('againBtn').addEventListener('click', () => enterLobby());
 
 // ---------- Раунд ----------
