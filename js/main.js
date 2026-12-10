@@ -7,7 +7,7 @@ import { createRng } from './core/rng.js';
 import { createWallet } from './core/wallet.js';
 import { DEFAULT_ROOMS, normalizeRoom } from './core/rooms.js';
 import { createRoomSession } from './core/room-session.js';
-import { BOT_NAMES, AVATAR_COLORS } from './data/bot-names.js';
+import { botNamesFor, pickLang, AVATAR_COLORS } from './data/bot-names.js';
 import { $ } from './ui/dom.js';
 import { createBanner } from './ui/banner.js';
 import { createToast } from './ui/toast.js';
@@ -20,11 +20,14 @@ import { createGameScreen } from './ui/game-screen.js';
 const ME = 'me';
 
 // Параметры для проверки: ?seed=123 — повторяемая игра, ?speed=4 — шары ещё быстрее,
-// ?lobby=5 — таймер лобби в секундах, ?coins=1000 — выставить баланс.
+// ?lobby=5 — таймер лобби в секундах, ?coins=1000 — выставить баланс, ?lang=fi — язык имён ботов.
 const params = new URLSearchParams(location.search);
 const speedUp = Math.max(1, Number(params.get('speed')) || 1);
 const seed = params.has('seed') ? Number(params.get('seed')) : undefined;
 const config = CONFIG;
+// Язык имён в зале: пока из телефона (выбор языка придёт с локализацией).
+const lang = pickLang([params.get('lang'), ...(navigator.languages || [navigator.language])]);
+const botNames = botNamesFor(lang);
 
 // Сохранение в браузере (может быть недоступно — тогда просто без него).
 const store = {
@@ -154,7 +157,7 @@ function enterRoom(room) {
     config,
     rng: createRng(seed),
     wallet,
-    names: BOT_NAMES,
+    names: botNames,
     colors: AVATAR_COLORS,
     me: { id: ME, name: 'Вы', avatar: ME_AVATAR },
     autoClaim: store.get('autoClaim', config.autoClaimDefault),

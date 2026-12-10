@@ -312,7 +312,16 @@ test('скорости: три режима', () => {
 
 // --- боты ---
 import { createHall, botPlayers, attachBots } from '../js/core/bots.js';
-import { BOT_NAMES, AVATAR_COLORS } from '../js/data/bot-names.js';
+import { BOT_NAMES, AVATAR_COLORS, pickLang, botNamesFor, LANGS } from '../js/data/bot-names.js';
+
+test('имена ботов по языку', () => {
+  eq(pickLang(['fi-FI', 'en']), 'fi');
+  eq(pickLang(['de-DE', 'uk']), 'uk');
+  eq(pickLang(['de']), 'en', 'незнакомый — английский');
+  eq(pickLang([null, 'ru-RU']), 'ru', 'пустой ?lang пропускается');
+  for (const l of LANGS) assert(botNamesFor(l).length >= 55, `мало имён: ${l}`);
+  assert(botNamesFor('fi').includes('Mikko') && !botNamesFor('fi').includes('Марина'));
+});
 
 function botRound(seed, human = {}) {
   const timer = fakeTimer();
