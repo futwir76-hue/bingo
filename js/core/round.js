@@ -1,0 +1,179 @@
+// Ход раунда: игра по ступеням призов → итог. Рассылает события, экрана не знает.
+//
+// События:
+//   round-start   { players, stage, stageIndex }
+//   ball          { number, history }
+//   cell-marked   { playerId, cardIndex, cellIndex, number }
+//   mark-rejected { playerId, cardIndex, cellIndex, reason }
+//   claim-false   { playerId, lockedUntil }
+//   stage-claimed { stage, stageIndex, playerId, cardIndex, first, windowEndsAt }
+//   stage-won     { stage, stageIndex, winners }
+//   stage-change  { stage, stageIndex }
+//   auto-claim    { playerId, on }
+//   round-end     { reason, results }
+//
+// Состояния: playing → window (окно «БИНГО!») → pause → playing … → ended.
+
+import { generateCards } from './cards.js';
+import { createDrum } from './drum.js';
+import { createCardState, markCell, findWinningCard } from './prizes.js';
+
+const realTimer = {
+  now: () => Date.now(),
+  setTimeout: (fn, ms) => setTimeout(fn, ms),
+  clearTimeout: (id) => clearTimeout(id),
+};
+
+export function createRound({ config, rng, bus, players, timer = realTimer }) {
+  const drum = createDrum(rng);
+  const stages = config.stages;
+
+  const ps = players.map((p) => ({
+    id: p.id,
+    name: p.name,
+    human: !!p.human,
+    autoClaim: p.autoClaim ?? config.autoClaimDefault,
+    lockedUntil: 0,
+    cards: generateCards(rng, p.cardCount).map(createCardState),
+  }));
+  const byId = new Map(ps.map((p) => [p.id, p]));
+
+  let status = 'idle';
+  let stageIndex = 0;
+  let winners = [];          // заявки текущей ступени в окне
+  const results = [];        // { stage, winners }
+  let pending = null;        // единственный игровой таймер
+
+  function schedule(fn, ms) {
+    if (pending !== null) timer.clearTimeout(pending);
+    pending = timer.setTimeout(() => { pending = null; fn(); }, ms);
+  }
+
+  function stopTimer() {
+    if (pending !== null) timer.clearTimeout(pending);
+    pending = null;
+  }
+
+  const stage = () => stages[stageIndex];
+
+  function start() {
+    status = 'playing';
+    bus.emit('round-start', { players: ps, stage: stage(), stageIndex });
+    schedule(drawNext, config.firstBallDelayMs);
+    checkAutoClaims();
+  }
+
+  function drawNext() {
+    if (status !== 'playing') return;
+    const n = drum.draw();
+    if (n === null) {
+      // Шары кончились: даём время домазать и заявить, потом конец.
+      bus.emit('drum-empty', { graceMs: config.drumEmptyGraceMs });
+      schedule(() => end('drum-empty'), config.drumEmptyGraceMs);
+      return;
+    }
+    bus.emit('ball', { number: n, history: drum.history });
+    schedule(drawNext, config.ballIntervalMs);
+  }
+
+  function mark(playerId, cardIndex, cellIndex) {
+    const p = byId.get(playerId);
+    if (!p || status === 'idle' || status === 'ended') return false;
+    const st = p.cards[cardIndex];
+    if (!st) return false;
+    const number = st.card.cells[cellIndex];
+    if (!number) return false; // FREE
+    if (!drum.has(number)) {
+      bus.emit('mark-rejected', { playerId, cardIndex, cellIndex, reason: 'not-drawn' });
+      return false;
+    }
+    if (!markCell(st, cellIndex)) return false;
+    bus.emit('cell-marked', { playerId, cardIndex, cellIndex, number });
+    if (p.autoClaim) tryAutoClaim(p);
+    return true;
+  }
+
+  function tryAutoClaim(p) {
+    if (status !== 'playing' && status !== 'window') return;
+    if (winners.some((w) => w.playerId === p.id)) return;
+    if (findWinningCard(p.cards, stage()) >= 0) claim(p.id);
+  }
+
+  function checkAutoClaims() {
+    for (const p of ps) if (p.autoClaim) tryAutoClaim(p);
+  }
+
+  function claim(playerId) {
+    const p = byId.get(playerId);
+    if (!p) return { ok: false, reason: 'no-player' };
+    if (status !== 'playing' && status !== 'window') return { ok: false, reason: 'not-active' };
+    const now = timer.now();
+    if (now < p.lockedUntil) return { ok: false, reason: 'locked', lockedUntil: p.lockedUntil };
+    if (winners.some((w) => w.playerId === playerId)) return { ok: false, reason: 'already' };
+
+    const cardIndex = findWinningCard(p.cards, stage());
+    if (cardIndex < 0) {
+      p.lockedUntil = now + config.falseClaimLockMs;
+      bus.emit('claim-false', { playerId, lockedUntil: p.lockedUntil });
+      return { ok: false, reason: 'false', lockedUntil: p.lockedUntil };
+    }
+
+    const first = status === 'playing';
+    winners.push({ playerId, name: p.name, cardIndex });
+    if (first) {
+      status = 'window';
+      schedule(closeWindow, config.claimWindowMs);
+    }
+    bus.emit('stage-claimed', {
+      stage: stage(), stageIndex, playerId, cardIndex, first,
+      windowEndsAt: now + config.claimWindowMs,
+    });
+    return { ok: true, cardIndex, first };
+  }
+
+  function closeWindow() {
+    const won = { stage: stage(), stageIndex, winners: winners.slice() };
+    results.push(won);
+    bus.emit('stage-won', won);
+    winners = [];
+    if (stage().blackout || stageIndex >= stages.length - 1) { end('blackout'); return; }
+    status = 'pause';
+    schedule(() => {
+      stageIndex++;
+      status = 'playing';
+      bus.emit('stage-change', { stage: stage(), stageIndex });
+      schedule(drawNext, config.ballIntervalMs);
+      checkAutoClaims();
+    }, config.stagePauseMs);
+  }
+
+  function setAutoClaim(playerId, on) {
+    const p = byId.get(playerId);
+    if (!p) return;
+    p.autoClaim = !!on;
+    bus.emit('auto-claim', { playerId, on: p.autoClaim });
+    if (p.autoClaim) tryAutoClaim(p);
+  }
+
+  function end(reason) {
+    stopTimer();
+    status = 'ended';
+    bus.emit('round-end', { reason, results });
+  }
+
+  function stop() {
+    stopTimer();
+    status = 'ended';
+  }
+
+  return {
+    start, mark, claim, setAutoClaim, stop,
+    get status() { return status; },
+    get stage() { return stage(); },
+    get stageIndex() { return stageIndex; },
+    get players() { return ps; },
+    get drum() { return drum; },
+    get results() { return results; },
+    player: (id) => byId.get(id),
+  };
+}

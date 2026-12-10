@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Бинго 75 — тесты</title>
+<style>body{font:14px/1.5 monospace;background:#2b1b10;color:#f3e6cc;padding:12px;white-space:pre-wrap}</style>
+</head>
+<body>
+<div id="out"></div>
+<script type="module">
+  import { runTests } from './tests.js';
+  const out = document.getElementById('out');
+  runTests((line) => { out.textContent += line + '\n'; });
+</script>
+</body>
+</html>

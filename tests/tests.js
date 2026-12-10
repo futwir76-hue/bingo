@@ -1,0 +1,219 @@
+// Проверки логики. Запуск: node tests/run-node.js или tests/index.html в браузере.
+import { CONFIG } from '../js/config.js';
+import { createRng } from '../js/core/rng.js';
+import { generateCard, generateCards, cardKey, COLUMNS, FREE_INDEX, letterFor } from '../js/core/cards.js';
+import { createDrum } from '../js/core/drum.js';
+import { createCardState, markCell, remainingFor, stageMet } from '../js/core/prizes.js';
+import { createBus } from '../js/core/events.js';
+import { createRound } from '../js/core/round.js';
+
+const tests = [];
+const test = (name, fn) => tests.push({ name, fn });
+function assert(cond, msg) { if (!cond) throw new Error(msg || 'assert'); }
+function eq(a, b, msg) { if (a !== b) throw new Error(`${msg || ''} ожидалось ${b}, получено ${a}`); }
+
+const S = (n) => CONFIG.stages[n];
+
+function fakeTimer() {
+  let t = 0, id = 0;
+  const q = new Map();
+  return {
+    now: () => t,
+    setTimeout(fn, ms) { q.set(++id, { at: t + ms, fn }); return id; },
+    clearTimeout(i) { q.delete(i); },
+    advance(ms) {
+      const end = t + ms;
+      for (;;) {
+        let next = null, nid = null;
+        for (const [i, e] of q) if (e.at <= end && (!next || e.at < next.at)) { next = e; nid = i; }
+        if (!next) break;
+        q.delete(nid); t = next.at; next.fn();
+      }
+      t = end;
+    },
+  };
+}
+
+// --- rng ---
+test('rng: одно зерно — одинаковые числа', () => {
+  const a = createRng(42), b = createRng(42);
+  for (let i = 0; i < 10; i++) eq(a.next(), b.next());
+});
+
+// --- карточки ---
+test('карточка: диапазоны колонок, без повторов, FREE в центре', () => {
+  const rng = createRng(1);
+  for (let k = 0; k < 200; k++) {
+    const { cells } = generateCard(rng);
+    eq(cells[FREE_INDEX], 0, 'FREE');
+    for (let c = 0; c < 5; c++) {
+      const col = [0, 1, 2, 3, 4].map((r) => cells[r * 5 + c]).filter((n) => n);
+      eq(col.length, c === 2 ? 4 : 5, 'кол-во в колонке');
+      eq(new Set(col).size, col.length, 'повтор');
+      col.forEach((n) => assert(n >= COLUMNS[c][0] && n <= COLUMNS[c][1], 'диапазон'));
+    }
+  }
+});
+
+test('карточки игрока все разные', () => {
+  const cards = generateCards(createRng(7), 4);
+  eq(new Set(cards.map(cardKey)).size, 4);
+});
+
+test('буквы шаров', () => {
+  eq(letterFor(1), 'B'); eq(letterFor(15), 'B'); eq(letterFor(16), 'I');
+  eq(letterFor(45), 'N'); eq(letterFor(60), 'G'); eq(letterFor(75), 'O');
+});
+
+// --- барабан ---
+test('барабан: 75 разных шаров, потом пусто', () => {
+  const d = createDrum(createRng(3));
+  const seen = new Set();
+  for (let i = 0; i < 75; i++) seen.add(d.draw());
+  eq(seen.size, 75); eq(d.draw(), null); eq(d.left, 0);
+});
+
+// --- призы ---
+const freshState = () => createCardState(generateCard(createRng(5)));
+
+test('FREE закрыта сразу, линий нет', () => {
+  const st = freshState();
+  eq(st.marked, 1); eq(st.lines, 0);
+});
+
+test('ряд через FREE — 4 отметки дают линию', () => {
+  const st = freshState();
+  [10, 11, 13, 14].forEach((i) => markCell(st, i));
+  eq(st.lines, 1);
+  assert(stageMet(st, S(0)));
+  assert(!stageMet(st, S(1)));
+});
+
+test('диагональ и колонка', () => {
+  const st = freshState();
+  [0, 6, 18, 24].forEach((i) => markCell(st, i));
+  eq(st.lines, 1, 'диагональ');
+  [2, 7, 17, 22].forEach((i) => markCell(st, i));
+  eq(st.lines, 2, 'колонка N');
+});
+
+test('повторная отметка ничего не меняет', () => {
+  const st = freshState();
+  assert(markCell(st, 0));
+  assert(!markCell(st, 0));
+  eq(st.marked, 2);
+});
+
+test('«осталось до ступени» на пустой карточке', () => {
+  const st = freshState();
+  eq(remainingFor(st, S(0)), 4, '1 линия');
+  eq(remainingFor(st, S(1)), 8, '2 линии');
+  eq(remainingFor(st, S(4)), 24, 'блэкаут');
+});
+
+test('«осталось» учитывает пересечения', () => {
+  const st = freshState();
+  [0, 1, 2, 3, 4].forEach((i) => markCell(st, i)); // ряд 0
+  eq(st.lines, 1);
+  // вторая линия: колонка N — клетка 2 уже и FREE → нужно 3
+  eq(remainingFor(st, S(1)), 3);
+});
+
+test('блэкаут', () => {
+  const st = freshState();
+  for (let i = 0; i < 25; i++) markCell(st, i);
+  eq(st.marked, 25); eq(st.lines, 12);
+  assert(stageMet(st, S(4)));
+});
+
+// --- раунд ---
+function setup(opts = {}) {
+  const timer = fakeTimer();
+  const bus = createBus();
+  const log = [];
+  ['ball', 'stage-claimed', 'stage-won', 'stage-change', 'claim-false', 'round-end', 'mark-rejected']
+    .forEach((e) => bus.on(e, (p) => log.push([e, p])));
+  const round = createRound({
+    config: CONFIG, rng: createRng(11), bus, timer,
+    players: [{ id: 'me', name: 'Вы', human: true, cardCount: 2, ...opts }],
+  });
+  round.start();
+  return { timer, bus, round, log };
+}
+
+// Ровно 75 шаров (первый + 74).
+const drawAll = (timer) => timer.advance(CONFIG.firstBallDelayMs + CONFIG.ballIntervalMs * 74);
+const markRow = (round, cardIndex, row) =>
+  [0, 1, 2, 3, 4].forEach((c) => round.mark('me', cardIndex, row * 5 + c));
+
+test('раунд: невыпавшее число замазать нельзя', () => {
+  const { round, log } = setup();
+  assert(!round.mark('me', 0, 0));
+  assert(log.some(([e]) => e === 'mark-rejected'));
+});
+
+test('раунд: ложное «БИНГО!» блокирует на 5 с', () => {
+  const { round, timer } = setup();
+  const r = round.claim('me');
+  eq(r.reason, 'false');
+  eq(round.claim('me').reason, 'locked');
+  timer.advance(CONFIG.falseClaimLockMs);
+  eq(round.claim('me').reason, 'false');
+});
+
+test('раунд: лесенка 1→2 линии, окно и пауза', () => {
+  const { round, timer, log } = setup();
+  drawAll(timer);
+  markRow(round, 0, 0);
+  const r = round.claim('me');
+  assert(r.ok && r.first, 'заявка принята');
+  eq(round.status, 'window');
+  timer.advance(CONFIG.claimWindowMs);
+  assert(log.some(([e, p]) => e === 'stage-won' && p.stage.id === 'line1'));
+  eq(round.status, 'pause');
+  timer.advance(CONFIG.stagePauseMs);
+  eq(round.stage.id, 'line2');
+  eq(round.claim('me').reason, 'false', 'одной линии мало для 2 линий');
+});
+
+test('раунд: линии на разных карточках не суммируются', () => {
+  const { round, timer } = setup();
+  drawAll(timer);
+  markRow(round, 0, 0);
+  round.claim('me');
+  timer.advance(CONFIG.claimWindowMs + CONFIG.stagePauseMs);
+  timer.advance(CONFIG.falseClaimLockMs);
+  markRow(round, 1, 0); // одна линия на второй карточке
+  eq(round.claim('me').reason, 'false');
+});
+
+test('раунд: авто-заявка и блэкаут заканчивают раунд', () => {
+  const { round, timer, log } = setup({ autoClaim: true, cardCount: 1 });
+  drawAll(timer);
+  for (let i = 0; i < 25; i++) round.mark('me', 0, i);
+  // все ступени подряд по авто-заявке
+  timer.advance((CONFIG.claimWindowMs + CONFIG.stagePauseMs) * 6);
+  eq(round.status, 'ended');
+  const won = log.filter(([e]) => e === 'stage-won').map(([, p]) => p.stage.id);
+  eq(won.join(','), 'line1,line2,line3,line4,blackout');
+});
+
+test('раунд: после 75-го шара есть время, потом конец', () => {
+  const { round, timer, log } = setup();
+  drawAll(timer);
+  eq(log.filter(([e]) => e === 'ball').length, 75);
+  timer.advance(CONFIG.ballIntervalMs);
+  eq(round.status, 'playing', 'ещё можно домазать');
+  timer.advance(CONFIG.drumEmptyGraceMs);
+  eq(round.status, 'ended');
+});
+
+export async function runTests(out = console.log) {
+  let pass = 0, fail = 0;
+  for (const t of tests) {
+    try { await t.fn(); pass++; out(`✔ ${t.name}`); }
+    catch (e) { fail++; out(`✘ ${t.name}: ${e.message}`); }
+  }
+  out(`\nИтого: ${pass} ок, ${fail} ошибок`);
+  return fail;
+}
