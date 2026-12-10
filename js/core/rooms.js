@@ -1,12 +1,13 @@
 // Комнаты: готовые и свои. Комната — простые данные (JSON), чтобы потом хранить на сервере.
-//   { id, name, players, ticketPrice, speed, lobbySec, maxCards, own }
+//   { id, name, players, ticketPrice, speed, lobbySec, maxCards, lines, own }
 //   players — участников вместе с игроком; остальные места занимают боты.
+//   lines — какие линии считаются: { rows: true, cols, diags }. Ряды всегда; по умолчанию только ряды.
 
 export const DEFAULT_ROOMS = [
-  { id: 'beginner', name: 'Для новичков', players: 15, ticketPrice: 5, speed: 'slow', lobbySec: 20, maxCards: 4 },
-  { id: 'classic', name: 'Классика', players: 35, ticketPrice: 25, speed: 'normal', lobbySec: 20, maxCards: 4 },
-  { id: 'fast', name: 'Быстрый зал', players: 25, ticketPrice: 25, speed: 'fast', lobbySec: 10, maxCards: 4 },
-  { id: 'high', name: 'Большой банк', players: 50, ticketPrice: 100, speed: 'normal', lobbySec: 30, maxCards: 4 },
+  { id: 'beginner', name: 'Для новичков', players: 15, ticketPrice: 5, speed: 'slow', lobbySec: 20, maxCards: 4, lines: { rows: true, cols: false, diags: false } },
+  { id: 'classic', name: 'Классика', players: 35, ticketPrice: 25, speed: 'normal', lobbySec: 20, maxCards: 4, lines: { rows: true, cols: false, diags: false } },
+  { id: 'fast', name: 'Быстрый зал', players: 25, ticketPrice: 25, speed: 'fast', lobbySec: 10, maxCards: 4, lines: { rows: true, cols: true, diags: true } },
+  { id: 'high', name: 'Большой банк', players: 50, ticketPrice: 100, speed: 'normal', lobbySec: 30, maxCards: 4, lines: { rows: true, cols: false, diags: false } },
 ];
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -25,6 +26,7 @@ export function normalizeRoom(input, config, idMaker = () => `own-${Date.now().t
     speed: speedIds.includes(input.speed) ? input.speed : config.defaultSpeed,
     lobbySec: nearest(lim.lobbySec, Number(input.lobbySec) || 20),
     maxCards: clamp(Math.round(Number(input.maxCards) || 4), 1, lim.maxCardsMax),
+    lines: { rows: true, cols: !!input.lines?.cols, diags: !!input.lines?.diags }, // старые комнаты без поля — только ряды
     own: !!input.own,
   };
 }
@@ -44,4 +46,14 @@ export function estimateBank(room, config, myCards = 2) {
 
 export function speedOf(room, config) {
   return config.speeds.find((s) => s.id === room.speed) || config.speeds[1];
+}
+
+// Сколько линий считается и короткий значок: «—» ряды, «|» колонки, «╳» диагонали.
+export function linesInfo(room) {
+  const l = room.lines || { rows: true };
+  const count = 5 + (l.cols ? 5 : 0) + (l.diags ? 2 : 0);
+  const icon = ['—', l.cols ? '|' : '', l.diags ? '╳' : ''].filter(Boolean).join(' ');
+  const parts = ['ряды', l.cols && 'столбцы', l.diags && 'диагонали'].filter(Boolean);
+  const text = parts.length === 1 ? 'только ряды' : parts.length === 3 ? 'все' : parts.join(' + ');
+  return { count, icon, text };
 }

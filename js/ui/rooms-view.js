@@ -1,11 +1,11 @@
 // Список комнат и форма «Создать комнату».
 import { el } from './dom.js';
-import { estimateBank, speedOf, normalizeRoom } from '../core/rooms.js';
+import { estimateBank, speedOf, normalizeRoom, linesInfo } from '../core/rooms.js';
 
 export const fmt = (n) => Math.round(n).toLocaleString('ru-RU');
 
 export function roomMeta(r, config) {
-  return `${r.players} мест · карточка ${fmt(r.ticketPrice)} · ${speedOf(r, config).name.toLowerCase()} · до ${r.maxCards} карт.`;
+  return `${r.players} мест · карточка ${fmt(r.ticketPrice)} · ${speedOf(r, config).name.toLowerCase()} · до ${r.maxCards} карт. · линии: ${linesInfo(r).text}`;
 }
 
 // Примерные призы по банку (до старта).
@@ -49,7 +49,21 @@ export function renderRooms({ listEl, rooms, config, balance, onEnter, onDelete 
 
 export function createRoomForm({ root, form, els, config, onCreate, onClose }) {
   const lim = config.rooms;
-  const state = { players: 20, ticketPrice: 25, speed: config.defaultSpeed, lobbySec: 20, maxCards: 4 };
+  const state = { players: 20, ticketPrice: 25, speed: config.defaultSpeed, lobbySec: 20, maxCards: 4, lines: { rows: true, cols: false, diags: false } };
+
+  // Галочки линий: ряды всегда, столбцы и диагонали — по выбору.
+  function toggles(container, items) {
+    const buttons = items.map(([key, label]) => {
+      const b = el('button', '', label);
+      b.type = 'button';
+      b.setAttribute('role', 'checkbox');
+      if (key === 'rows') b.disabled = true;
+      else b.addEventListener('click', () => { state.lines = { ...state.lines, [key]: !state.lines[key] }; refresh(); });
+      return [key, b];
+    });
+    container.replaceChildren(...buttons.map(([, b]) => b));
+    return () => buttons.forEach(([k, b]) => b.setAttribute('aria-checked', String(!!state.lines[k])));
+  }
 
   function chips(container, items, key) {
     const buttons = items.map(([value, label]) => {
@@ -68,6 +82,7 @@ export function createRoomForm({ root, form, els, config, onCreate, onClose }) {
     chips(els.speed, config.speeds.map((s) => [s.id, s.name]), 'speed'),
     chips(els.lobby, lim.lobbySec.map((s) => [s, `${s} с`]), 'lobbySec'),
     chips(els.maxCards, [1, 2, 3, 4].map((n) => [n, String(n)]), 'maxCards'),
+    toggles(els.lines, [['rows', '— Ряды'], ['cols', '| Столбцы'], ['diags', '╳ Диагонали']]),
   ];
 
   els.players.min = lim.players[0];
@@ -81,7 +96,7 @@ export function createRoomForm({ root, form, els, config, onCreate, onClose }) {
     const room = normalizeRoom({ ...state, name: 'x' }, config, () => 'x');
     const net = estimateBank(room, config);
     const pr = estimatePrizes(net, config);
-    els.estimate.textContent = `Банк примерно ${fmt(net)} · 1 линия ~${fmt(pr[0])} · блэкаут ~${fmt(pr[pr.length - 1])}`;
+    els.estimate.textContent = `Линий на карточке: ${linesInfo(room).count} · банк примерно ${fmt(net)} · 1 линия ~${fmt(pr[0])} · блэкаут ~${fmt(pr[pr.length - 1])}`;
   }
 
   form.addEventListener('submit', (e) => {
@@ -94,6 +109,7 @@ export function createRoomForm({ root, form, els, config, onCreate, onClose }) {
   return {
     open() {
       els.name.value = '';
+      state.lines = { rows: true, cols: false, diags: false };
       refresh();
       root.classList.remove('hidden');
       root.scrollTop = 0;

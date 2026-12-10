@@ -438,3 +438,8 @@ body {
   height: 50px; border-radius: 14px; border: 2px solid var(--bad); background: transparent;
   color: #ff9a85; font: 800 16px/1 system-ui; cursor: pointer;
 }
+
+/* ---------- Какие линии считаются (форма комнаты) ---------- */
+.chips button[role="checkbox"][aria-checked="true"]::before { content: '✓ '; color: #3e8e55; }
+.chips button:disabled { opacity: .75; cursor: default; }
+.field-note { font-size: 12px; font-weight: 600; color: #a98d6c; }

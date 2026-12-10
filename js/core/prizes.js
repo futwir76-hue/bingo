@@ -12,6 +12,14 @@ export const LINES = (() => {
 })();
 
 export const LINE_MASKS = LINES.map((l) => l.reduce((m, i) => m | (1 << i), 0));
+
+// Какие линии считаются в комнате: ряды всегда, колонки и диагонали — по галочкам.
+//   lines = { rows: true, cols, diags }; без настройки — все 12 (старое поведение).
+export const ALL_LINES = { rows: true, cols: true, diags: true };
+export function activeLines(lines = ALL_LINES) {
+  return LINES.map((_, id) => (id < 5 ? true : id < 10 ? !!lines.cols : !!lines.diags));
+}
+const ALL_ACTIVE = activeLines();
 const FULL_MASK = (1 << 25) - 1;
 
 // Для каждой клетки — какие линии через неё проходят.
@@ -25,7 +33,7 @@ function popcount(x) {
 }
 
 // Состояние карточки: отметки и счётчики. FREE закрыта сразу.
-export function createCardState(card) {
+export function createCardState(card, active = ALL_ACTIVE) {
   const index = new Map();
   card.cells.forEach((n, i) => { if (n) index.set(n, i); });
   const st = {
@@ -34,7 +42,8 @@ export function createCardState(card) {
     markedMask: 0,
     marked: 0,                      // закрыто клеток (вместе с FREE)
     lineCounts: new Array(LINES.length).fill(0),
-    lines: 0,                       // полностью собранных линий
+    lines: 0,                       // полностью собранных линий (только тех, что считаются в комнате)
+    active,                         // active[l] — считается ли линия l
   };
   markCell(st, FREE_INDEX);
   return st;
@@ -47,7 +56,7 @@ export function markCell(st, i) {
   st.markedMask |= bit;
   st.marked++;
   for (const l of CELL_LINES[i]) {
-    if (++st.lineCounts[l] === 5) st.lines++;
+    if (++st.lineCounts[l] === 5 && st.active[l]) st.lines++;
   }
   return true;
 }
@@ -67,7 +76,7 @@ export function remainingFor(st, stage) {
   const unmarked = ~st.markedMask & FULL_MASK;
   const need = stage.lines - st.lines;
   const open = [];
-  for (let l = 0; l < LINES.length; l++) if (st.lineCounts[l] < 5) open.push(LINE_MASKS[l]);
+  for (let l = 0; l < LINES.length; l++) if (st.active[l] && st.lineCounts[l] < 5) open.push(LINE_MASKS[l]);
   let best = Infinity;
   (function pick(start, left, mask) {
     if (left === 0) {

@@ -101,7 +101,7 @@ const roomForm = createRoomForm({
   root: $('create'), form: $('createForm'), config,
   els: {
     name: $('fName'), players: $('fPlayers'), playersOut: $('fPlayersOut'),
-    price: $('fPrice'), speed: $('fSpeed'), lobby: $('fLobby'), maxCards: $('fMaxCards'),
+    price: $('fPrice'), speed: $('fSpeed'), lobby: $('fLobby'), maxCards: $('fMaxCards'), lines: $('fLines'),
     estimate: $('fEstimate'), close: $('createX'),
   },
   onCreate: (room) => {

@@ -35,6 +35,7 @@ export function createRoomSession({
     ...config,
     ballIntervalMs: speedOf(room, config).ballIntervalMs / speedUp,
     lobbyMs: room.lobbySec * 1000,
+    lines: room.lines,
   };
   const hall = createHall({ rng, config, names, colors, limits: hallLimits(room) });
 

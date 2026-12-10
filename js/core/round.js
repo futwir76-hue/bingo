@@ -16,7 +16,7 @@
 
 import { generateCards } from './cards.js';
 import { createDrum } from './drum.js';
-import { createCardState, markCell, findWinningCard } from './prizes.js';
+import { createCardState, markCell, findWinningCard, activeLines } from './prizes.js';
 
 const realTimer = {
   now: () => Date.now(),
@@ -27,6 +27,7 @@ const realTimer = {
 export function createRound({ config, rng, bus, players, timer = realTimer }) {
   const drum = createDrum(rng);
   const stages = config.stages;
+  const active = activeLines(config.lines); // какие линии считаются в этой комнате
 
   const ps = players.map((p) => ({
     id: p.id,
@@ -36,7 +37,7 @@ export function createRound({ config, rng, bus, players, timer = realTimer }) {
     avatar: p.avatar || null,
     autoClaim: p.autoClaim ?? config.autoClaimDefault,
     lockedUntil: 0,
-    cards: generateCards(rng, p.cardCount).map(createCardState),
+    cards: generateCards(rng, p.cardCount).map((c) => createCardState(c, active)),
   }));
   const byId = new Map(ps.map((p) => [p.id, p]));
 

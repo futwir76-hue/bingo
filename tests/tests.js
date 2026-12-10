@@ -3,7 +3,7 @@ import { CONFIG } from '../js/config.js';
 import { createRng } from '../js/core/rng.js';
 import { generateCard, generateCards, cardKey, COLUMNS, FREE_INDEX, letterFor } from '../js/core/cards.js';
 import { createDrum } from '../js/core/drum.js';
-import { createCardState, markCell, remainingFor, stageMet } from '../js/core/prizes.js';
+import { createCardState, markCell, remainingFor, stageMet, activeLines } from '../js/core/prizes.js';
 import { createBus } from '../js/core/events.js';
 import { createRound } from '../js/core/round.js';
 
@@ -95,6 +95,29 @@ test('диагональ и колонка', () => {
   eq(st.lines, 1, 'диагональ');
   [2, 7, 17, 22].forEach((i) => markCell(st, i));
   eq(st.lines, 2, 'колонка N');
+});
+
+test('линии комнаты: только ряды — колонка и диагональ не считаются', () => {
+  const st = createCardState(generateCard(createRng(5)), activeLines({ rows: true, cols: false, diags: false }));
+  [0, 6, 18, 24].forEach((i) => markCell(st, i));          // диагональ
+  [2, 7, 17, 22].forEach((i) => markCell(st, i));          // колонка N
+  eq(st.lines, 0, 'не считаются');
+  assert(!stageMet(st, S(0)));
+  [10, 11, 13, 14].forEach((i) => markCell(st, i));        // средний ряд
+  eq(st.lines, 1, 'ряд считается');
+  eq(remainingFor(st, S(1)), 3, 'до 2-го ряда: ряд 0 — уже 0, 2; нужно 1, 3, 4');
+});
+
+test('линии комнаты: ряды + диагонали = 7, всё = 12', () => {
+  const d = createCardState(generateCard(createRng(5)), activeLines({ rows: true, diags: true }));
+  for (let i = 0; i < 25; i++) markCell(d, i);
+  eq(d.lines, 7);
+  const c = createCardState(generateCard(createRng(5)), activeLines({ rows: true, cols: true }));
+  for (let i = 0; i < 25; i++) markCell(c, i);
+  eq(c.lines, 10);
+  const a = createCardState(generateCard(createRng(5)), activeLines({ rows: true, cols: true, diags: true }));
+  for (let i = 0; i < 25; i++) markCell(a, i);
+  eq(a.lines, 12);
 });
 
 test('повторная отметка ничего не меняет', () => {
@@ -413,6 +436,9 @@ test('комната: настройки приводятся к допусти�
   const h = hallLimits({ players: 10 });
   eq(h.maxBots, 9); assert(h.minBots >= 6 && h.minBots <= 9);
   DEFAULT_ROOMS.forEach((d) => eq(JSON.stringify(normalizeRoom(d, CONFIG)), JSON.stringify({ ...d, own: false })));
+  eq(JSON.stringify(r.lines), JSON.stringify({ rows: true, cols: false, diags: false }), 'без поля — только ряды');
+  const l = normalizeRoom({ lines: { rows: false, cols: 1, diags: true } }, CONFIG, () => 'x').lines;
+  assert(l.rows && l.cols && l.diags, 'ряды не снимаются, галочки сохраняются');
 });
 
 function sessionSetup(room, walletInit) {

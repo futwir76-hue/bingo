@@ -3,6 +3,7 @@
 //   комната — id из DEFAULT_ROOMS (по умолчанию classic)
 //   пропуск_игрока — шанс проспать шар (0 — игрок без ошибок, 0.03 — как бот)
 // Переменная MISS=0.05 меняет шанс пропуска у ботов.
+// Переменная LINES=rows|cols|diags|all меняет, какие линии считаются (по умолчанию — как в комнате).
 import { CONFIG } from '../js/config.js';
 import { createRng } from '../js/core/rng.js';
 import { createWallet } from '../js/core/wallet.js';
@@ -17,6 +18,8 @@ const REACT = Number(process.argv[4]) || 1500;
 const ROOM = DEFAULT_ROOMS.find((r) => r.id === (process.argv[5] || 'classic')) || DEFAULT_ROOMS[1];
 const HUMAN_MISS = Number(process.argv[6] ?? 0);
 if (process.env.MISS) CONFIG.bots.missChance = Number(process.env.MISS);
+const LINE_SETS = { rows: {}, cols: { cols: true }, diags: { diags: true }, all: { cols: true, diags: true } };
+if (process.env.LINES) ROOM.lines = { rows: true, ...LINE_SETS[process.env.LINES] };
 
 function fakeTimer() {
   let t = 0, id = 0;
