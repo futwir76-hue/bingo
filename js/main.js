@@ -16,6 +16,10 @@ import { createHallView } from './ui/hall.js';
 import { ME_AVATAR } from './ui/avatar.js';
 import { renderRooms, createRoomForm, fmt } from './ui/rooms-view.js';
 import { createGameScreen } from './ui/game-screen.js';
+import { createSettings, createSettingsPanel } from './ui/settings.js';
+import { createSound } from './ui/sound.js';
+import { createHaptics, canVibrate } from './ui/haptics.js';
+import { attachRoundSfx } from './ui/sfx.js';
 
 const ME = 'me';
 
@@ -59,6 +63,28 @@ function updateCoins(pop = false) {
   }
 }
 
+// ---------- Настройки, звук, вибрация ----------
+const settings = createSettings(store);
+const sound = createSound({ settings });
+const haptics = createHaptics({ settings });
+// Браузеры включают звук только после нажатия: «будим» звук на первом касании.
+['pointerdown', 'keydown'].forEach((t) => document.addEventListener(t, () => sound.unlock(), { capture: true }));
+const settingsPanel = createSettingsPanel({
+  els: {
+    root: $('settings'), x: $('settingsX'), sound: $('sSound'), volume: $('sVolume'), volumeOut: $('sVolumeOut'),
+    theme: $('sTheme'), voice: $('sVoice'), vibrate: $('sVibrate'), vibrateNote: $('sVibrateNote'),
+  },
+  settings,
+  canVibrate: canVibrate(),
+  onPreview: (kind) => {
+    sound.unlock();
+    if (kind === 'voice') sound.say(7);
+    else if (kind === 'vibrate') haptics.buzz('bingo');
+    else setTimeout(() => sound.play('myBingo'), 30);
+  },
+});
+document.querySelectorAll('[data-settings]').forEach((b) => b.addEventListener('click', () => settingsPanel.open()));
+
 const banner = createBanner({ root: $('banner'), titleEl: $('bannerTitle'), textEl: $('bannerText') });
 const toast = createToast($('toast'));
 
@@ -78,6 +104,7 @@ let ownRooms = (store.get('rooms', []) || []).map((r) => normalizeRoom({ ...r, o
 const allRooms = () => [...ownRooms, ...DEFAULT_ROOMS.map((r) => normalizeRoom(r, config))];
 
 function showRooms() {
+  dropSfx();
   session?.stop();
   session = null;
   game?.destroy();
@@ -122,6 +149,9 @@ let session = null;
 let game = null;
 let lobbyTick = null;
 let roundPaid = 0;
+let sfx = null;
+let lastTickSec = -1;
+const dropSfx = () => { sfx?.detach(); sfx = null; };
 
 const hallView = createHallView({
   avatarsEl: $('hallAvatars'), countEl: $('hallCount'), feedEl: $('hallFeed'),
@@ -143,11 +173,19 @@ function stopLobbyTick() { clearTimeout(lobbyTick); lobbyTick = null; }
 function tickLobby() {
   stopLobbyTick();
   if (!session || (session.state !== 'lobby' && session.state !== 'lobby-paused')) return;
-  if (session.state === 'lobby') hallView.timer(session.lobbyEndsAt - Date.now(), session.config.lobbyMs);
+  if (session.state === 'lobby') {
+    const left = session.lobbyEndsAt - Date.now();
+    hallView.timer(left, session.config.lobbyMs);
+    // Тиканье последних 5 секунд (только когда лобби на экране).
+    const sec = Math.ceil(left / 1000);
+    if (sec !== lastTickSec && sec >= 1 && sec <= 5 && !$('lobby').classList.contains('hidden')) sound.play('tick', { last: sec === 1 });
+    lastTickSec = sec;
+  }
   lobbyTick = setTimeout(tickLobby, 200);
 }
 
 function enterRoom(room) {
+  dropSfx();
   session?.stop();
   game?.destroy();
   game = null;
@@ -167,6 +205,8 @@ function enterRoom(room) {
   const lobbyState = () => ({ room: s.room, myCards: s.myCards, balance: wallet.balance });
 
   s.bus.on('lobby', () => {
+    dropSfx();
+    lastTickSec = -1;
     game?.destroy();
     game = null;
     showScreen('lobby');
@@ -187,6 +227,9 @@ function enterRoom(room) {
     updateCoins();
     showScreen('game');
     game = createGameScreen({ session: s, round, roundBus, pool, banner, toast, store, onCoins: updateCoins, meId: ME });
+    dropSfx();
+    sfx = attachRoundSfx({ session: s, round, roundBus, pool, meId: ME, sound, haptics });
+    sound.play('gong');
     game.show();
   });
 
@@ -233,7 +276,8 @@ $('helpX').addEventListener('click', closeHelp);
 $('help').addEventListener('click', (e) => { if (e.target === $('help')) closeHelp(); });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (!$('exitAsk').classList.contains('hidden')) closeExit();
+  if (settingsPanel.isOpen) settingsPanel.close();
+  else if (!$('exitAsk').classList.contains('hidden')) closeExit();
   else if (!$('help').classList.contains('hidden')) closeHelp();
   else if (!$('create').classList.contains('hidden')) roomForm.close();
 });
@@ -254,4 +298,4 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 }
 
 // Для проверки из консоли.
-window.__bingo = { get session() { return session; }, get round() { return session?.round; }, wallet, config };
+window.__bingo = { get session() { return session; }, get round() { return session?.round; }, wallet, config, settings, sound };

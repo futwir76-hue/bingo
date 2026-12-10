@@ -521,6 +521,25 @@ test('раунд: «БИНГО!» прямо в момент шара не ло�
   eq(round.results.length, 5);
 });
 
+// --- настройки и звук (без экрана и без Web Audio) ---
+import { normalizeSettings, DEFAULT_SETTINGS } from '../js/ui/settings.js';
+import { coinClinks, THEME_PARAMS } from '../js/ui/sound.js';
+
+test('настройки: по умолчанию всё включено, битое — к допустимому', () => {
+  const d = normalizeSettings(null);
+  assert(d.sound && d.voice && d.vibrate, 'всё включено');
+  eq(d.theme, 'classic'); eq(d.volume, DEFAULT_SETTINGS.volume);
+  const b = normalizeSettings({ sound: 'да', volume: 7, theme: 'rock', voice: false });
+  eq(b.sound, true); eq(b.volume, 1); eq(b.theme, 'classic'); eq(b.voice, false); eq(b.vibrate, true);
+  eq(normalizeSettings({ volume: -1 }).volume, 0);
+});
+
+test('звук: три темы; чем больше приз, тем дольше звон монет', () => {
+  eq(Object.keys(THEME_PARAMS).join(','), 'classic,soft,arcade');
+  assert(coinClinks(0.03) < coinClinks(0.1) && coinClinks(0.1) < coinClinks(0.75));
+  eq(coinClinks(0), 4); eq(coinClinks(5), 20);
+});
+
 export async function runTests(out = console.log) {
   let pass = 0, fail = 0;
   for (const t of tests) {

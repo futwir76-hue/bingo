@@ -24,6 +24,7 @@
     <div class="topbar">
       <span id="coinsRooms" class="coins"></span>
       <button class="help-q" data-help type="button" aria-label="Как играть">?</button>
+      <button class="help-q gear" data-settings type="button" aria-label="Настройки">⚙</button>
     </div>
     <div class="logo">
       <span class="logo-b">B</span><span class="logo-i">I</span><span class="logo-n">N</span><span class="logo-g">G</span><span class="logo-o">O</span>
@@ -42,6 +43,7 @@
       <button id="backBtn" class="btn-back" type="button">← Комнаты</button>
       <span id="coinsLobby" class="coins"></span>
       <button class="help-q" data-help type="button" aria-label="Как играть">?</button>
+      <button class="help-q gear" data-settings type="button" aria-label="Настройки">⚙</button>
     </div>
     <div class="panel hall">
       <div class="hall-top">
@@ -103,6 +105,7 @@
     <section id="board" class="board"></section>
     <section id="cards" class="cards"></section>
     <footer class="bottom">
+      <button class="gear-mini" data-settings type="button" aria-label="Настройки">⚙</button>
       <label class="auto" title="Авто-заявка: «БИНГО!» само, когда ступень собрана">
         <input type="checkbox" id="autoClaim">
         <span class="switch"></span>
@@ -136,6 +139,22 @@
         <li><b>Блэкаут забрали — раунд окончен.</b> Итоги, выигрыш на баланс, и в зале начинается новый раунд.</li>
       </ol>
       <button id="helpClose" class="btn-main" type="button">Понятно</button>
+    </div>
+  </section>
+
+  <!-- Настройки (одно окошко на все экраны) -->
+  <section id="settings" class="overlay drop hidden" role="dialog" aria-labelledby="settingsTitle">
+    <div class="panel drop-box">
+      <div class="help-head">
+        <h2 id="settingsTitle">Настройки</h2>
+        <button id="settingsX" class="help-x" type="button" aria-label="Закрыть">×</button>
+      </div>
+      <label class="set-row"><span>Звук</span><input id="sSound" type="checkbox"><span class="switch"></span></label>
+      <div class="set-row set-vol"><span>Громкость <b id="sVolumeOut">80%</b></span><input id="sVolume" type="range" min="0" max="100" step="5"></div>
+      <div class="set-col set-vol"><span>Звуковая тема</span><div id="sTheme" class="chips" role="radiogroup"></div></div>
+      <label class="set-row"><span>Озвучка номеров <small>(по-английски)</small></span><input id="sVoice" type="checkbox"><span class="switch"></span></label>
+      <label class="set-row"><span>Вибрация</span><input id="sVibrate" type="checkbox"><span class="switch"></span></label>
+      <small id="sVibrateNote" class="field-note"></small>
     </div>
   </section>
 
