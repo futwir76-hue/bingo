@@ -238,6 +238,27 @@ test('раунд: цепочка «БИНГО!» не мешает делить 
   eq(won[1].winners.map((w) => w.playerId).join(','), 'a,b');
 });
 
+test('раунд: делёж по игрокам — две свои карточки со ступенью = одна доля', () => {
+  const timer = fakeTimer();
+  const bus = createBus();
+  const won = [];
+  bus.on('stage-won', (p) => won.push(p));
+  const round = createRound({
+    config: NO_WINDOW, rng: createRng(7), bus, timer,
+    players: [{ id: 'a', name: 'A', cardCount: 2 }, { id: 'b', name: 'B', cardCount: 1 }],
+  });
+  round.start();
+  timer.advance(CONFIG.firstBallDelayMs + CONFIG.ballIntervalMs * 74);
+  [0, 1].forEach((ci) => [0, 1, 2, 3, 4].forEach((c) => round.mark('a', ci, c))); // ряд на обеих карточках A
+  [0, 1, 2, 3, 4].forEach((c) => round.mark('b', 0, c));
+  assert(round.claim('a').ok, 'A заявил');
+  eq(round.claim('a').reason, 'already', 'вторая карточка — не вторая доля');
+  assert(round.claim('b').ok, 'B успел в окно');
+  timer.advance(CONFIG.claimWindowMs);
+  eq(won[0].winners.map((w) => w.playerId).join(','), 'a,b', 'две доли: A и B');
+  eq(splitPrize(57, won[0].winners.length).each, 28, '57 на двоих — по 28');
+});
+
 test('раунд: линии на разных карточках не суммируются', () => {
   const { round, timer } = setup();
   drawAll(timer);

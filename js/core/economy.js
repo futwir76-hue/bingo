@@ -16,7 +16,7 @@ export function computePool({ cards, ticketPrice, commission, stages }) {
   return { cards, ticketPrice, bank, fee, net, prizes };
 }
 
-// Делёж приза поровну. Остаток от деления (меньше числа победителей) сгорает.
+// Делёж приза поровну между игроками (не карточками: у игрока одна заявка на ступень). Остаток от деления (меньше числа победителей) сгорает.
 export function splitPrize(amount, count) {
   if (count <= 0) return { each: 0, burned: amount };
   const each = Math.floor(amount / count);
